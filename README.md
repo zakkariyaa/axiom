@@ -5,7 +5,7 @@ A unified pure-C11 lossless compressor for 1-D through 8-D numerical arrays (`fl
 - **Wire format:** Frozen Axiom v1 specification ([FORMAT.md](FORMAT.md)), `.ax` file extension
 - **SIMD backends:** ARM64 NEON, x86-64 AVX2, and bit-identical portable C11 scalar fallback
 - **Ecosystem:** C11 API, Python/NumPy, Zarr/Numcodecs, HDF5 filter, Apache Arrow tables, CLI, and local Studio GUI
-- **Paper:** [paper/PAPER.md](paper/PAPER.md) · [paper/axiom_paper.tex](paper/axiom_paper.tex)
+- **Preprint:** [Zenodo (DOI: 10.5281/zenodo.25608515)](https://zenodo.org/records/25608515) · [paper/PAPER.md](paper/PAPER.md) · [paper/axiom_paper.tex](paper/axiom_paper.tex)
 
 <p align="center">
   <img src="paper/figures/fig1_pareto.png" alt="Axiom Pareto Frontier across 6.37 GB of real float32/float64 arrays" width="680">
