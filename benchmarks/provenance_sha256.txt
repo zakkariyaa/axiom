@@ -1,0 +1,8 @@
+# SHA-256 Provenance Manifest of Downloaded Public Archives
+
+e873569f1d15b2fb691ff9623168dc63be2f657c0e0fc9b7ff89cd7123cd1579    1466479759  data/cesm.tar.gz
+ca5f8003ab4a650ea2d546eeb7ad6efd55b6e14281b361b365add41d0e7fa5ac    1253837293  data/isabel.tar.gz
+6ed0afa2b57d9a45cbb06c3fcab09d05b12f304693174f93199ea07a827c4328    1873734267  data/miranda.tar.gz
+c4d59da7bbc8abaeeeb1727947ee93d9891a71acb42854bd80db1571b2030510      49961641  data/taxi/yellow_tripdata_2024-01.parquet
+c76c43c18c6c6664080dd920baab4928988d5786a6b65980792ca7cd796f9f20      50349284  data/taxi/yellow_tripdata_2024-02.parquet
+2d4cdc8fb96726cdd3803b13b02d2e61e71d45720aff0ebc693a8bdd1f249823      60078280  data/taxi/yellow_tripdata_2024-03.parquet

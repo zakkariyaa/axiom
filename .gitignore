@@ -1,0 +1,32 @@
+# Compiled libraries & object files
+*.dylib
+*.so
+*.o
+*.a
+build/
+dist/
+*.egg-info/
+tests/fuzz_decode
+*.dSYM/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Downloaded benchmark archives & cloned upstream repos (reproducible via benchmarks/reproduce.sh)
+benchmarks/data/
+benchmarks/repos/
+
+# LaTeX build artifacts
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.fls
+paper/*.fdb_latexmk
+
+# OS
+.DS_Store

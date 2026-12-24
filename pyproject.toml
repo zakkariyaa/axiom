@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "axiom-codec"
+version = "1.0.0"
+description = "Unified pure-C11 lossless compressor for 1-D through 8-D numerical arrays with ARM NEON / AVX2 SIMD, Quarter-Octave 4-way rANS, 3-D predictors, and bit-exact NaN/Inf"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+zarr = ["numcodecs>=0.12", "zarr>=2.16"]
+arrow = ["pyarrow>=14.0"]
+bench = ["pcodec>=1.0", "blosc>=1.11", "zfpy>=1.0", "pyarrow>=14.0", "matplotlib>=3.8"]
+
+[project.scripts]
+axiom = "axiom.cli:main"
+ax07 = "axiom.cli:main"
+axiom-studio = "axiom.studio:main"
+
+[project.entry-points."numcodecs.codecs"]
+ax07 = "axiom.zarr_codec:AX07Codec"
+axiom = "axiom.zarr_codec:AX07Codec"

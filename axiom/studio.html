@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AX07 // STUDIO — Lossless N-D Numerical Compression</title>
+<style>
+  :root {
+    --bg: #07090e;
+    --bg2: #0d1119;
+    --card: #111622;
+    --card-hi: #161d2c;
+    --border: rgba(148, 163, 184, 0.13);
+    --border-hi: rgba(0, 229, 255, 0.35);
+    --text: #e6edf7;
+    --muted: #8492a6;
+    --cyan: #00e5ff;
+    --cyan-dim: rgba(0, 229, 255, 0.14);
+    --emerald: #10b981;
+    --emerald-dim: rgba(16, 185, 129, 0.15);
+    --amber: #f59e0b;
+    --rose: #f43f5e;
+    --violet: #a78bfa;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    background-image:
+      radial-gradient(ellipse 80% 50% at 15% -10%, rgba(0, 229, 255, 0.08), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 88% 0%, rgba(16, 185, 129, 0.06), transparent 55%);
+  }
+
+  /* Top Navigation Bar */
+  header {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 28px;
+    background: rgba(7, 9, 14, 0.82);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--cyan), #2563eb);
+    display: grid; place-items: center;
+    font-family: var(--mono); font-weight: 800; font-size: 13px; color: #041019;
+    box-shadow: 0 0 20px rgba(0, 229, 255, 0.35);
+  }
+  .brand-title {
+    font-family: var(--mono); font-weight: 700; font-size: 15px; letter-spacing: 0.08em;
+  }
+  .brand-title span { color: var(--cyan); }
+  .hw-pill {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    background: var(--card); border: 1px solid var(--border);
+    padding: 5px 10px; border-radius: 999px;
+    display: flex; align-items: center; gap: 7px;
+  }
+  .dot-live {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--emerald);
+    box-shadow: 0 0 8px var(--emerald);
+  }
+  nav.tabs {
+    display: flex; gap: 4px; background: var(--bg2); padding: 4px;
+    border-radius: 10px; border: 1px solid var(--border);
+  }
+  nav.tabs button {
+    border: none; background: transparent; color: var(--muted);
+    font-family: var(--sans); font-size: 13px; font-weight: 600;
+    padding: 7px 14px; border-radius: 7px; cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  nav.tabs button.active {
+    background: var(--card-hi); color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--border-hi);
+  }
+  nav.tabs button:hover:not(.active) { color: var(--text); }
+
+  main { max-width: 1320px; margin: 0 auto; padding: 24px 28px 60px; }
+  .panel { display: none; }
+  .panel.active { display: block; animation: fadeIn 0.18s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  /* Grid Layout */
+  .grid-2 { display: grid; grid-template-columns: 390px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 18px 20px;
+  }
+  .card + .card { margin-top: 16px; }
+  .card-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .card-title {
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted);
+  }
+
+  /* Dropzone */
+  .dropzone {
+    border: 1.5px dashed rgba(0, 229, 255, 0.3);
+    background: linear-gradient(180deg, rgba(0, 229, 255, 0.04), rgba(0, 229, 255, 0.01));
+    border-radius: 12px; padding: 26px 16px; text-align: center;
+    cursor: pointer; transition: all 0.16s ease;
+  }
+  .dropzone:hover, .dropzone.drag {
+    border-color: var(--cyan); background: rgba(0, 229, 255, 0.09);
+    transform: translateY(-1px);
+  }
+  .dropzone .dz-icon { font-size: 26px; margin-bottom: 8px; color: var(--cyan); }
+  .dropzone .dz-main { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .dropzone .dz-sub { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  #fileInput { display: none; }
+
+  /* Sample Chips */
+  .sample-list {
+    display: flex; flex-direction: column; gap: 6px; max-height: 270px; overflow-y: auto;
+    margin-top: 10px; padding-right: 4px;
+  }
+  .sample-btn {
+    display: flex; justify-content: space-between; align-items: center;
+    width: 100%; text-align: left; cursor: pointer;
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 9px; padding: 9px 12px; color: var(--text);
+    transition: all 0.13s ease;
+  }
+  .sample-btn:hover { border-color: var(--border-hi); background: var(--card-hi); }
+  .sample-btn.selected { border-color: var(--cyan); background: var(--cyan-dim); }
+  .sample-btn .s-name { font-size: 12.5px; font-weight: 600; }
+  .sample-btn .s-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  /* Mode Pills & Controls */
+  .mode-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
+  .mode-pill {
+    border: 1px solid var(--border); background: var(--bg2); color: var(--muted);
+    border-radius: 9px; padding: 9px 6px; cursor: pointer; text-align: center;
+    transition: all 0.14s ease;
+  }
+  .mode-pill .m-lbl { font-family: var(--mono); font-size: 12px; font-weight: 700; display: block; }
+  .mode-pill .m-sub { font-size: 10px; opacity: 0.78; margin-top: 2px; display: block; }
+  .mode-pill.active {
+    background: var(--cyan-dim); border-color: var(--cyan); color: var(--cyan);
+    box-shadow: 0 0 14px rgba(0, 229, 255, 0.15);
+  }
+  .ctrl-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin: 10px 0; font-size: 12.5px; color: var(--muted);
+  }
+  .ctrl-row strong { color: var(--text); font-family: var(--mono); }
+  input[type=range] { accent-color: var(--cyan); width: 150px; cursor: pointer; }
+
+  .btn-primary {
+    width: 100%; border: none; border-radius: 10px; padding: 12px 16px;
+    background: linear-gradient(135deg, var(--cyan), #00b4d8);
+    color: #031018; font-weight: 800; font-size: 13.5px; letter-spacing: 0.03em;
+    cursor: pointer; transition: all 0.15s ease;
+    box-shadow: 0 6px 22px rgba(0, 229, 255, 0.25);
+  }
+  .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .btn-sec {
+    flex: 1; min-width: 120px; border: 1px solid var(--border); background: var(--bg2);
+    color: var(--text); border-radius: 9px; padding: 9px 12px;
+    font-size: 12px; font-weight: 600; cursor: pointer; text-align: center;
+    text-decoration: none; transition: all 0.14s ease;
+  }
+  .btn-sec:hover { border-color: var(--border-hi); background: var(--card-hi); }
+
+  /* KPI Metrics Strip */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  .kpi {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 16px; position: relative; overflow: hidden;
+  }
+  .kpi::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--cyan), transparent);
+    opacity: 0.7;
+  }
+  .kpi.emerald::before { background: linear-gradient(90deg, var(--emerald), transparent); }
+  .kpi.violet::before { background: linear-gradient(90deg, var(--violet), transparent); }
+  .kpi .k-lbl { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+  .kpi .k-val { font-family: var(--mono); font-size: 25px; font-weight: 800; margin: 5px 0 2px; font-variant-numeric: tabular-nums; }
+  .kpi .k-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    padding: 4px 10px; border-radius: 999px;
+  }
+  .badge.ok { background: var(--emerald-dim); color: var(--emerald); border: 1px solid rgba(16,185,129,0.35); }
+  .badge.info { background: var(--cyan-dim); color: var(--cyan); border: 1px solid rgba(0,229,255,0.35); }
+  .badge.warn { background: rgba(245,158,11,0.14); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); }
+
+  /* Size Reduction Bar */
+  .size-bar-wrap { margin: 12px 0 6px; }
+  .size-track {
+    height: 12px; background: rgba(148, 163, 184, 0.14);
+    border-radius: 999px; overflow: hidden; position: relative;
+  }
+  .size-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--cyan), var(--emerald));
+    border-radius: 999px; transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .size-legend {
+    display: flex; justify-content: space-between; margin-top: 6px;
+    font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+  }
+
+  /* Preview Canvas */
+  .preview-box {
+    background: #05070b; border: 1px solid var(--border); border-radius: 11px;
+    padding: 12px; display: flex; flex-direction: column; align-items: center;
+  }
+  canvas#previewCanvas {
+    width: 100%; height: 220px; border-radius: 7px; image-rendering: pixelated;
+    background: #05070b;
+  }
+  .slice-ctrl {
+    display: none; width: 100%; align-items: center; justify-content: space-between;
+    margin-top: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+  }
+
+  /* Arena Table & Chart */
+  table.arena {
+    width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12.5px;
+    margin-top: 12px;
+  }
+  table.arena th {
+    text-align: right; padding: 9px 10px; color: var(--muted); font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.08em; border-bottom: 1px solid var(--border);
+  }
+  table.arena th:first-child, table.arena td:first-child { text-align: left; }
+  table.arena td {
+    text-align: right; padding: 10px; border-bottom: 1px solid rgba(148,163,184,0.08);
+    font-variant-numeric: tabular-nums;
+  }
+  table.arena tr.ax-row td { background: rgba(0, 229, 255, 0.045); }
+  table.arena tr.ax-row td:first-child { color: var(--cyan); font-weight: 700; }
+  .bar-inline {
+    display: inline-block; height: 7px; border-radius: 4px; vertical-align: middle;
+    margin-right: 8px; background: var(--cyan);
+  }
+  .bar-inline.comp { background: #64748b; }
+
+  svg#paretoSvg {
+    width: 100%; height: 320px; background: var(--bg2);
+    border: 1px solid var(--border); border-radius: 12px;
+  }
+
+  /* Architecture Flow Diagram */
+  .flow-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 16px;
+  }
+  @media (max-width: 900px) { .flow-grid { grid-template-columns: 1fr; } }
+  .flow-step {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; position: relative; transition: border-color 0.15s;
+  }
+  .flow-step:hover { border-color: var(--border-hi); }
+  .step-num {
+    font-family: var(--mono); font-size: 11px; font-weight: 800; color: var(--cyan);
+    background: var(--cyan-dim); display: inline-block; padding: 3px 8px;
+    border-radius: 6px; margin-bottom: 10px;
+  }
+  .flow-step h3 { font-size: 15px; margin-bottom: 7px; }
+  .flow-step p { font-size: 13px; line-height: 1.55; color: var(--muted); }
+  .flow-step ul { margin: 10px 0 0 16px; font-size: 12px; color: #b6c3d4; line-height: 1.6; }
+
+  .toast {
+    position: fixed; bottom: 20px; right: 24px; z-index: 50;
+    background: var(--card-hi); border: 1px solid var(--border-hi);
+    color: var(--text); padding: 10px 16px; border-radius: 10px;
+    font-family: var(--mono); font-size: 12px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 1; }
+  .spinner {
+    display: inline-block; width: 13px; height: 13px; border-radius: 50%;
+    border: 2px solid rgba(3,16,24,0.3); border-top-color: #031018;
+    animation: spin 0.6s linear infinite; vertical-align: -2px; margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">AX7</div>
+    <div>
+      <div class="brand-title">AXIOM <span>// AX07 STUDIO</span></div>
+    </div>
+  </div>
+  <nav class="tabs">
+    <button class="active" data-tab="studio">Compress &amp; Inspect</button>
+    <button data-tab="arena">Live 1-to-1 Arena</button>
+    <button data-tab="flow">How AX07 Works</button>
+  </nav>
+  <div class="hw-pill">
+    <span class="dot-live"></span>
+    <span id="hwText">Connecting to libax07…</span>
+  </div>
+</header>
+
+<main>
+  <!-- TAB 1: COMPRESS & INSPECT -->
+  <section id="tab-studio" class="panel active">
+    <div class="grid-2">
+      <!-- Left Column: Input + Controls -->
+      <div>
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">1. Input File (.npy / .csv / .ax)</span>
+            <span id="loadedBadge" class="badge info" style="display:none"></span>
+          </div>
+          <div id="dropzone" class="dropzone">
+            <div class="dz-icon">⇪</div>
+            <div class="dz-main">Drop .npy, .csv to Compress — or .ax to Decompress</div>
+            <div class="dz-sub">or click to browse • 1D–8D • f64/f32/int • NaN/Inf bit-exact</div>
+            <input type="file" id="fileInput" accept=".npy,.csv,.tsv,.txt,.ax,.ax07" />
+          </div>
+
+          <div style="margin-top:16px">
+            <span class="card-title">Or Quick-Load Real Scientific Dataset</span>
+            <div id="sampleList" class="sample-list"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">2. Compression Engine</span>
+          </div>
+          <div class="mode-grid" id="modeGrid">
+            <button class="mode-pill" data-mode="ultra">
+              <span class="m-lbl">ULTRA</span><span class="m-sub">8+ GB/s BP</span>
+            </button>
+            <button class="mode-pill" data-mode="fast">
+              <span class="m-lbl">FAST</span><span class="m-sub">1+ GB/s</span>
+            </button>
+            <button class="mode-pill active" data-mode="balanced">
+              <span class="m-lbl">BALANCED</span><span class="m-sub">Default</span>
+            </button>
+            <button class="mode-pill" data-mode="max">
+              <span class="m-lbl">MAX</span><span class="m-sub">Smallest</span>
+            </button>
+          </div>
+          <div class="ctrl-row">
+            <span>Worker Threads</span>
+            <div style="display:flex;align-items:center;gap:10px">
+              <input type="range" id="threadSlider" min="1" max="8" value="8" />
+              <strong id="threadVal">8T</strong>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <span>Bit-Exact Round-Trip Verify (XXH64)</span>
+            <input type="checkbox" id="verifyChk" checked style="accent-color:var(--cyan);width:16px;height:16px" />
+          </div>
+          <button id="compressBtn" class="btn-primary" disabled>Compress Array</button>
+          <div class="btn-row">
+            <a id="dlAxBtn" class="btn-sec" href="/api/download/ax" style="pointer-events:none;opacity:0.4">↓ Save .ax</a>
+            <a id="dlNpyBtn" class="btn-sec" href="/api/download/npy" style="pointer-events:none;opacity:0.4">↓ Uncompressed .npy</a>
+            <a id="dlCsvBtn" class="btn-sec" href="/api/download/csv" style="pointer-events:none;opacity:0.4">↓ .csv</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Telemetry + Visual Preview + Random-Access Slicer -->
+      <div>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="k-lbl">Compression Ratio</div>
+            <div class="k-val" id="kRatio">—</div>
+            <div class="k-sub" id="kSaved">Load a dataset</div>
+          </div>
+          <div class="kpi emerald">
+            <div class="k-lbl">Encode Speed</div>
+            <div class="k-val" id="kEnc">—</div>
+            <div class="k-sub" id="kEncMs">—</div>
+          </div>
+          <div class="kpi">
+            <div class="k-lbl">Decode Speed</div>
+            <div class="k-val" id="kDec">—</div>
+            <div class="k-sub" id="kDecMs">—</div>
+          </div>
+          <div class="kpi violet">
+            <div class="k-lbl">Selected Pipeline</div>
+            <div class="k-val" id="kPipe" style="font-size:17px;padding-top:6px">—</div>
+            <div class="k-sub" id="kVerify">Awaiting run</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">Archive Footprint &amp; Array Telemetry</span>
+            <span id="verifyBadge" class="badge ok" style="display:none">✓ BIT-EXACT XXH64</span>
+          </div>
+          <div class="size-bar-wrap">
+            <div class="size-track"><div class="size-fill" id="sizeFill"></div></div>
+            <div class="size-legend">
+              <span id="legComp">Compressed: —</span>
+              <span id="legRaw">Raw: —</span>
+            </div>
+          </div>
+          <div id="arrayStats" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-family:var(--mono);font-size:11.5px;color:var(--muted)">
+            <span>Shape: —</span>
+            <span>Dtype: —</span>
+            <span>NaN / Inf: —</span>
+            <span>Range: —</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">Live Data Field Preview</span>
+            <button id="goArenaBtn" class="btn-sec" style="flex:0;padding:5px 12px;font-size:11.5px" disabled>⚡ Race vs Competitors →</button>
+          </div>
+          <div class="preview-box">
+            <canvas id="previewCanvas" width="480" height="220"></canvas>
+            <div class="slice-ctrl" id="sliceCtrl">
+              <span>3-D Slice Axis-0: <strong id="sliceLbl">0 / 0</strong></span>
+              <input type="range" id="sliceSlider" min="0" max="0" value="0" style="width:240px" />
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="sliceCard" style="display:none">
+          <div class="card-hdr">
+            <span class="card-title">O(slice) Random-Access Row Decode Probe</span>
+            <span id="sliceRes" class="badge info" style="display:none"></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-family:var(--mono);font-size:12px">
+            <label>Rows [<input id="r0In" type="number" value="0" min="0" style="width:74px;background:var(--bg2);border:1px solid var(--border);color:var(--text);padding:5px 7px;border-radius:6px;font-family:var(--mono)"> :</label>
+            <input id="r1In" type="number" value="64" min="1" style="width:74px;background:var(--bg2);border:1px solid var(--border);color:var(--text);padding:5px 7px;border-radius:6px;font-family:var(--mono)"> ]
+            <button id="sliceBtn" class="btn-sec" style="flex:0;padding:6px 14px">Decode Slice Only</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: LIVE ARENA -->
+  <section id="tab-arena" class="panel">
+    <div class="card">
+      <div class="card-hdr">
+        <div>
+          <span class="card-title">Live Head-to-Head Competitor Arena</span>
+          <div id="arenaSubtitle" style="font-size:13px;color:var(--muted);margin-top:4px">
+            Load any dataset in Compress &amp; Inspect, then race AX07 live against Pcodec, Blosc-Zstd, and Blosc-LZ4 on your CPU.
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <select id="paretoAxis" style="background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12px">
+            <option value="dec_mbs">X-Axis: Decode MB/s</option>
+            <option value="enc_mbs">X-Axis: Encode MB/s</option>
+          </select>
+          <button id="runRaceBtn" class="btn-primary" style="width:auto;padding:9px 18px" disabled>▶ Run Live Race</button>
+        </div>
+      </div>
+
+      <svg id="paretoSvg" viewBox="0 0 860 320"></svg>
+
+      <table class="arena" id="arenaTable">
+        <thead>
+          <tr>
+            <th>Codec</th>
+            <th>Compressed Size</th>
+            <th>Ratio</th>
+            <th>Saved</th>
+            <th>Encode MB/s</th>
+            <th>Decode MB/s</th>
+          </tr>
+        </thead>
+        <tbody id="arenaBody">
+          <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:26px">Click "Run Live Race" to benchmark all installed codecs on the loaded array.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TAB 3: HOW AX07 WORKS -->
+  <section id="tab-flow" class="panel">
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">AX07 Architecture — From Raw Numbers to Verified Bit-Exact Archive</span>
+        <span class="badge ok">100% Lossless • Deterministic • No FMA Drift</span>
+      </div>
+      <p style="font-size:14px;line-height:1.65;color:#cbd5e1;max-width:920px">
+        General compressors like ZIP or Zstd only look for repeated bytes. Floating-point numbers (like <code style="font-family:var(--mono);color:var(--cyan)">24.310000000000002</code>) scatter structure across 64 binary bits, so byte compressors barely shrink them. <strong>AX07 reverses the physics and math first</strong>—turning floats back into clean integers, predicting every point from its 2-D/3-D neighbors, and packing only the tiny leftover prediction errors using SIMD &amp; 4-way rANS.
+      </p>
+
+      <div class="flow-grid">
+        <div class="flow-step">
+          <span class="step-num">STAGE 01</span>
+          <h3>Probe &amp; Separate</h3>
+          <p>Inspects a 1,024-element sample in &lt;0.03 ms to discover what kind of numerical world the data lives in.</p>
+          <ul>
+            <li>Strips <code>NaN</code>/<code>±Inf</code> bit-exactly into a tiny mask + vertical-hold inpaints holes</li>
+            <li>Detects decimal grids (10<sup>-d</sup>), binary steps (2<sup>-b</sup>), offsets, float32-in-float64, or quasi-divisors (<code>M=10</code>)</li>
+            <li>Splits large arrays deterministically across persistent worker threads</li>
+          </ul>
+        </div>
+        <div class="flow-step">
+          <span class="step-num">STAGE 02</span>
+          <h3>Exact Reversible Transform</h3>
+          <p>Converts numbers to exact integers (with a tiny sparse patch list for any off-grid exceptions or <code>-0.0</code>).</p>
+          <ul>
+            <li><strong>Global / Column / Row Lattices:</strong> handles mixed-precision tables &amp; sensor columns</li>
+            <li><strong>Dual-ULP Split:</strong> separates clean decimal trends from tiny IEEE-754 ULP jitter</li>
+            <li><strong>Quasi-Divisor:</strong> splits packed NetCDF/ADC counts <code>q = M·k + r</code></li>
+          </ul>
+        </div>
+        <div class="flow-step">
+          <span class="step-num">STAGE 03</span>
+          <h3>2-D / 3-D Prediction</h3>
+          <p>Ranks 15 reversible 2-D &amp; 6 3-D integer/PDE predictors analytically—no slow brute-force compression.</p>
+          <ul>
+            <li><strong>Temporal &amp; Spatial:</strong> T1–T4, S1–S2, 2-D/3-D Lorenzo, 64-bit MED</li>
+            <li><strong>Adaptive Lifting:</strong> exact <code>__int128</code> Q10 2-D &amp; 3-D spatiotemporal OLS filters</li>
+            <li><strong>Cross-Column &amp; PDE:</strong> linear column regression &amp; exact 4-tap PDE stencils</li>
+          </ul>
+        </div>
+        <div class="flow-step">
+          <span class="step-num">STAGE 04</span>
+          <h3>Hybrid Entropy &amp; Verify</h3>
+          <p>Routes tiny zigzagged residuals to the fastest/tightest coder, then seals the 24-byte container.</p>
+          <ul>
+            <li><strong>ULTRA:</strong> 4-lane NEON/AVX2 <code>SIMD-BP128</code> (8–10+ GB/s decode)</li>
+            <li><strong>FAST/BALANCED:</strong> Quarter-Octave <code>BIN-rANS</code>, 4-way rANS, SGRZ, TBPS, Dict</li>
+            <li><strong>XXH64 Integrity:</strong> every single bit verified on decode; <code>O(slice)</code> row seek</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const state = {
+  mode: "balanced",
+  threads: 8,
+  summary: null,
+  lastComp: null,
+  lastRace: null,
+  samples: [],
+  selectedSample: null,
+};
+
+const $ = (id) => document.getElementById(id);
+const fmtBytes = (b) => {
+  if (b >= 1e6) return (b / 1e6).toFixed(2) + " MB";
+  if (b >= 1e3) return (b / 1e3).toFixed(1) + " KB";
+  return b + " B";
+};
+const fmtSpeed = (mbs) => (mbs >= 1000 ? (mbs / 1000).toFixed(2) + " GB/s" : Math.round(mbs) + " MB/s");
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+/* Tabs */
+document.querySelectorAll("nav.tabs button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav.tabs button").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    $("tab-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+/* Mode Pills */
+document.querySelectorAll(".mode-pill").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".mode-pill").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.mode = btn.dataset.mode;
+    if (state.summary) runCompress();
+  });
+});
+
+$("threadSlider").addEventListener("input", (e) => {
+  state.threads = parseInt(e.target.value, 10);
+  $("threadVal").textContent = state.threads + "T";
+});
+
+/* Color LUT (Viridis-inspired scientific palette) */
+const PAL = (() => {
+  const stops = [
+    [10, 15, 38], [28, 62, 118], [0, 150, 185], [16, 185, 129], [245, 208, 66], [254, 249, 195]
+  ];
+  const lut = new Uint8Array(256 * 3);
+  for (let i = 0; i < 255; i++) {
+    const t = (i / 254) * (stops.length - 1);
+    const k = Math.min(stops.length - 2, Math.floor(t));
+    const f = t - k;
+    for (let c = 0; c < 3; c++) {
+      lut[i * 3 + c] = Math.round(stops[k][c] * (1 - f) + stops[k + 1][c] * f);
+    }
+  }
+  lut[255 * 3 + 0] = 244; lut[255 * 3 + 1] = 63; lut[255 * 3 + 2] = 94; // NaN = Rose
+  return lut;
+})();
+
+function renderPreview(pv) {
+  const cv = $("previewCanvas");
+  const ctx = cv.getContext("2d");
+  if (pv.kind === "line") {
+    cv.width = 640; cv.height = 220;
+    ctx.fillStyle = "#05070b";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = "rgba(148,163,184,0.1)";
+    for (let y = 30; y < cv.height; y += 45) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.width, y); ctx.stroke();
+    }
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    let started = false;
+    const pts = pv.points;
+    for (let i = 0; i < pts.length; i++) {
+      const v = pts[i];
+      if (v === null) { started = false; continue; }
+      const x = (i / Math.max(1, pts.length - 1)) * (cv.width - 20) + 10;
+      const y = (1 - v) * (cv.height - 32) + 16;
+      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    $("sliceCtrl").style.display = "none";
+  } else {
+    cv.width = pv.w; cv.height = pv.h;
+    const img = ctx.createImageData(pv.w, pv.h);
+    const d = img.data, px = pv.pixels;
+    for (let i = 0; i < px.length; i++) {
+      const v = px[i] * 3;
+      d[i * 4 + 0] = PAL[v];
+      d[i * 4 + 1] = PAL[v + 1];
+      d[i * 4 + 2] = PAL[v + 2];
+      d[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    if (pv.n_slices > 1) {
+      $("sliceCtrl").style.display = "flex";
+      $("sliceSlider").max = pv.n_slices - 1;
+      $("sliceSlider").value = pv.slice_idx;
+      $("sliceLbl").textContent = `${pv.slice_idx} / ${pv.n_slices - 1}`;
+    } else {
+      $("sliceCtrl").style.display = "none";
+    }
+  }
+}
+
+$("sliceSlider").addEventListener("input", async (e) => {
+  const idx = parseInt(e.target.value, 10);
+  $("sliceLbl").textContent = `${idx} / ${$("sliceSlider").max}`;
+  const r = await fetch(`/api/preview?slice=${idx}`);
+  if (r.ok) renderPreview(await r.json());
+});
+
+function setLoaded(summary, preview) {
+  state.summary = summary;
+  $("loadedBadge").style.display = "inline-flex";
+  $("loadedBadge").textContent = `${summary.dtype} ${JSON.stringify(summary.shape)}`;
+  $("compressBtn").disabled = false;
+  $("goArenaBtn").disabled = false;
+  $("runRaceBtn").disabled = false;
+  $("dlNpyBtn").style.pointerEvents = "auto";
+  $("dlNpyBtn").style.opacity = "1";
+  const allowCsv = summary.ndim <= 2;
+  $("dlCsvBtn").style.pointerEvents = allowCsv ? "auto" : "none";
+  $("dlCsvBtn").style.opacity = allowCsv ? "1" : "0.35";
+  $("compressBtn").textContent = "Compress Array";
+  $("arenaSubtitle").textContent = `Loaded: ${summary.name} — shape ${JSON.stringify(summary.shape)}, ${summary.dtype}, ${fmtBytes(summary.raw_bytes)} raw.`;
+  $("arrayStats").innerHTML = `
+    <span>Shape: <strong style="color:var(--text)">${JSON.stringify(summary.shape)}</strong></span>
+    <span>Dtype: <strong style="color:var(--text)">${summary.dtype}</strong></span>
+    <span>NaN / Inf: <strong style="color:${(summary.n_nan+summary.n_inf)>0?'var(--rose)':'var(--emerald)'}">${summary.n_nan.toLocaleString()} / ${summary.n_inf.toLocaleString()}</strong></span>
+    <span>Range: <strong style="color:var(--text)">[${summary.min.toPrecision(4)}, ${summary.max.toPrecision(4)}]</strong></span>
+  `;
+  $("r0In").value = 0;
+  $("r1In").value = Math.min(summary.shape[0], 64);
+  $("r1In").max = summary.shape[0];
+  renderPreview(preview);
+}
+
+async function loadSample(key) {
+  state.selectedSample = key;
+  document.querySelectorAll(".sample-btn").forEach((b) => b.classList.toggle("selected", b.dataset.key === key));
+  toast(`Loading ${key}…`);
+  const r = await fetch("/api/load_sample", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key }),
+  });
+  const data = await r.json();
+  if (!r.ok) { toast("Error: " + data.error); return; }
+  setLoaded(data.summary, data.preview);
+  await runCompress();
+}
+
+async function uploadFile(file) {
+  toast(`Uploading ${file.name} (${fmtBytes(file.size)})…`);
+  const buf = await file.arrayBuffer();
+  const r = await fetch("/api/upload", {
+    method: "POST",
+    headers: { "X-Filename": encodeURIComponent(file.name) },
+    body: buf,
+  });
+  const data = await r.json();
+  if (!r.ok) { toast("Error: " + data.error); return; }
+  document.querySelectorAll(".sample-btn").forEach((b) => b.classList.remove("selected"));
+  setLoaded(data.summary, data.preview);
+  if (data.was_ax && data.decompressed) {
+    const d = data.decompressed;
+    $("kRatio").textContent = d.ratio.toFixed(2) + "×";
+    $("kSaved").textContent = `-${d.saved_pct.toFixed(1)}% (decompressed)`;
+    $("kEnc").textContent = "—";
+    $("kEncMs").textContent = "Loaded .ax archive";
+    $("kDec").textContent = fmtSpeed(d.dec_mbs);
+    $("kDecMs").textContent = `${d.dec_ms.toFixed(2)} ms`;
+    $("kPipe").textContent = "DECODED .ax";
+    $("kVerify").textContent = "XXH64 Verified OK";
+    $("sizeFill").style.width = Math.min(100, Math.max(1.5, (d.comp_bytes / d.raw_bytes) * 100)).toFixed(2) + "%";
+    $("legComp").textContent = `AX Archive (.ax): ${d.comp_bytes.toLocaleString()} B (${fmtBytes(d.comp_bytes)})`;
+    $("legRaw").textContent = `Restored Uncompressed: ${d.raw_bytes.toLocaleString()} B (${fmtBytes(d.raw_bytes)})`;
+    $("verifyBadge").style.display = "inline-flex";
+    $("dlAxBtn").style.pointerEvents = "auto";
+    $("dlAxBtn").style.opacity = "1";
+    $("compressBtn").textContent = "Re-Compress with Selected Mode";
+    toast(`Decompressed ${file.name} bit-exactly! Click "↓ Uncompressed .npy" to save.`);
+  } else {
+    toast(data.note ? `${file.name}: ${data.note}` : `Loaded ${file.name}`);
+    await runCompress();
+  }
+}
+
+async function runCompress() {
+  if (!state.summary) return;
+  const btn = $("compressBtn");
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner"></span>Compressing (${state.mode.toUpperCase()}, ${state.threads}T)…`;
+  try {
+    const r = await fetch("/api/compress", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: state.mode, threads: state.threads, verify: $("verifyChk").checked,
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok) { toast("Error: " + d.error); return; }
+    state.lastComp = d;
+
+    $("kRatio").textContent = d.ratio.toFixed(2) + "×";
+    $("kSaved").textContent = `-${d.saved_pct.toFixed(1)}% space saved`;
+    $("kEnc").textContent = fmtSpeed(d.enc_mbs);
+    $("kEncMs").textContent = `${d.encode_ms.toFixed(2)} ms (${d.threads}T)`;
+    $("kDec").textContent = fmtSpeed(d.dec_mbs);
+    $("kDecMs").textContent = `${d.dec_ms.toFixed(2)} ms (${d.threads}T)`;
+    $("kPipe").textContent = d.pipe;
+    $("kVerify").textContent = d.verified ? "0 bit diffs (XXH64 OK)" : "Decoded OK";
+
+    const pct = Math.min(100, Math.max(1.5, (d.bytes / d.raw_bytes) * 100));
+    $("sizeFill").style.width = pct.toFixed(2) + "%";
+    $("legComp").textContent = `AX Archive (.ax): ${d.bytes.toLocaleString()} B (${fmtBytes(d.bytes)})`;
+    $("legRaw").textContent = `Raw Uncompressed: ${d.raw_bytes.toLocaleString()} B (${fmtBytes(d.raw_bytes)})`;
+
+    $("verifyBadge").style.display = d.verified ? "inline-flex" : "none";
+    $("dlAxBtn").style.pointerEvents = "auto";
+    $("dlAxBtn").style.opacity = "1";
+    $("sliceCard").style.display = (state.summary.ndim >= 2) ? "block" : "none";
+    $("sliceRes").style.display = "none";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Re-Compress (Fresh from Original)";
+  }
+}
+
+/* Random-access slice test */
+$("sliceBtn").addEventListener("click", async () => {
+  const r0 = parseInt($("r0In").value, 10);
+  const r1 = parseInt($("r1In").value, 10);
+  const r = await fetch("/api/slice", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ r0, r1 }),
+  });
+  const d = await r.json();
+  if (!r.ok) { toast("Slice error: " + d.error); return; }
+  $("sliceRes").style.display = "inline-flex";
+  $("sliceRes").textContent = `${d.exact ? "✓ EXACT" : "MISMATCH"} • ${d.slice_ms} ms • shape ${JSON.stringify(d.shape)}`;
+});
+
+/* Live Arena Race */
+async function runRace() {
+  if (!state.summary) return;
+  const btn = $("runRaceBtn");
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner"></span>Racing…`;
+  try {
+    const r = await fetch("/api/race", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ threads: state.threads }),
+    });
+    const d = await r.json();
+    if (!r.ok) { toast("Race error: " + d.error); return; }
+    state.lastRace = d;
+    renderArena(d);
+    toast(`Arena complete (${d.threads}T, 100% bit-exact)!`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "▶ Run Live Race";
+  }
+}
+
+function renderArena(d) {
+  const maxRatio = Math.max(...d.rows.map((r) => r.ratio), 1.5);
+  $("arenaBody").innerHTML = d.rows.map((r) => {
+    const w = Math.max(8, Math.round((r.ratio / maxRatio) * 90));
+    const cls = r.family === "ax07" ? "ax-row" : "";
+    const bcls = r.family === "ax07" ? "bar-inline" : "bar-inline comp";
+    return `<tr class="${cls}">
+      <td>${r.codec}</td>
+      <td>${r.comp_bytes.toLocaleString()} B</td>
+      <td><span class="${bcls}" style="width:${w}px"></span>${r.ratio.toFixed(2)}×</td>
+      <td>${r.saved_pct.toFixed(1)}%</td>
+      <td>${fmtSpeed(r.enc_mbs)}</td>
+      <td>${fmtSpeed(r.dec_mbs)}</td>
+    </tr>`;
+  }).join("");
+  drawPareto(d);
+}
+
+function drawPareto(d) {
+  const svg = $("paretoSvg");
+  const axis = $("paretoAxis").value;
+  const W = 860, H = 320, pad = { l: 64, r: 34, t: 28, b: 44 };
+  const xs = d.rows.map((r) => Math.max(10, r[axis]));
+  const ys = d.rows.map((r) => r.ratio);
+  const lxMin = Math.log10(Math.min(...xs) * 0.6);
+  const lxMax = Math.log10(Math.max(...xs) * 1.6);
+  const yMin = 0.8;
+  const yMax = Math.max(...ys) * 1.18;
+
+  const sx = (v) => pad.l + ((Math.log10(Math.max(10, v)) - lxMin) / Math.max(0.1, lxMax - lxMin)) * (W - pad.l - pad.r);
+  const sy = (v) => H - pad.b - ((v - yMin) / Math.max(0.1, yMax - yMin)) * (H - pad.t - pad.b);
+
+  let html = "";
+  // Grid lines
+  for (let i = 0; i <= 4; i++) {
+    const yv = yMin + (yMax - yMin) * (i / 4);
+    const py = sy(yv);
+    html += `<line x1="${pad.l}" y1="${py}" x2="${W - pad.r}" y2="${py}" stroke="rgba(148,163,184,0.12)" />`;
+    html += `<text x="${pad.l - 10}" y="${py + 4}" fill="#8492a6" font-size="11" font-family="monospace" text-anchor="end">${yv.toFixed(1)}×</text>`;
+  }
+  [50, 100, 250, 500, 1000, 2500, 5000, 10000].forEach((xv) => {
+    const px = sx(xv);
+    if (px >= pad.l && px <= W - pad.r) {
+      html += `<line x1="${px}" y1="${pad.t}" x2="${px}" y2="${H - pad.b}" stroke="rgba(148,163,184,0.1)" />`;
+      html += `<text x="${px}" y="${H - 16}" fill="#8492a6" font-size="11" font-family="monospace" text-anchor="middle">${fmtSpeed(xv)}</text>`;
+    }
+  });
+  html += `<text x="${W - pad.r}" y="${pad.t - 8}" fill="#10b981" font-size="11" font-family="monospace" text-anchor="end">↗ Top-Right = Faster &amp; Smaller (Pareto Optimal)</text>`;
+
+  // AX07 curve connecting Balanced -> Fast -> Ultra
+  const axPts = d.rows.filter((r) => r.family === "ax07").sort((a, b) => a[axis] - b[axis]);
+  if (axPts.length >= 2) {
+    const ptsStr = axPts.map((r) => `${sx(r[axis]).toFixed(1)},${sy(r.ratio).toFixed(1)}`).join(" ");
+    html += `<polyline points="${ptsStr}" fill="none" stroke="#00e5ff" stroke-width="2" stroke-dasharray="5,4" opacity="0.65" />`;
+  }
+
+  // Points
+  d.rows.forEach((r) => {
+    const cx = sx(r[axis]), cy = sy(r.ratio);
+    const isAx = r.family === "ax07";
+    const col = isAx ? "#00e5ff" : (r.codec === "Pcodec" ? "#a78bfa" : "#94a3b8");
+    const rad = isAx ? 7 : 5.5;
+    html += `<circle cx="${cx}" cy="${cy}" r="${rad}" fill="${col}" stroke="#07090e" stroke-width="2" />`;
+    const dx = cx > W - 150 ? -12 : 12;
+    const anc = cx > W - 150 ? "end" : "start";
+    html += `<text x="${cx + dx}" y="${cy + 4}" fill="${isAx ? '#e6edf7' : '#94a3b8'}" font-size="11.5" font-weight="${isAx ? '700' : '500'}" font-family="monospace" text-anchor="${anc}">${r.codec} (${r.ratio.toFixed(2)}×)</text>`;
+  });
+  svg.innerHTML = html;
+}
+
+$("paretoAxis").addEventListener("change", () => { if (state.lastRace) drawPareto(state.lastRace); });
+$("compressBtn").addEventListener("click", runCompress);
+$("runRaceBtn").addEventListener("click", runRace);
+$("goArenaBtn").addEventListener("click", () => {
+  document.querySelector('nav.tabs button[data-tab="arena"]').click();
+  runRace();
+});
+
+/* Drag & Drop */
+const dz = $("dropzone");
+dz.addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", (e) => { if (e.target.files[0]) uploadFile(e.target.files[0]); });
+dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drag"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+dz.addEventListener("drop", (e) => {
+  e.preventDefault(); dz.classList.remove("drag");
+  if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+});
+
+/* Boot */
+(async function init() {
+  const r = await fetch("/api/meta");
+  const m = await r.json();
+  $("hwText").textContent = `${m.simd} • ${m.cpus} Cores • AX07 v${m.version}`;
+  $("threadSlider").max = Math.min(16, m.cpus);
+  $("threadSlider").value = Math.min(8, m.cpus);
+  state.threads = parseInt($("threadSlider").value, 10);
+  $("threadVal").textContent = state.threads + "T";
+
+  state.samples = m.samples;
+  $("sampleList").innerHTML = m.samples.map((s) => `
+    <button class="sample-btn" data-key="${s.key}">
+      <div>
+        <div class="s-name">${s.label}</div>
+        <div class="s-meta">${s.key} • ${JSON.stringify(s.shape)} ${s.dtype}</div>
+      </div>
+      <div class="s-meta">${fmtBytes(s.raw_bytes)}</div>
+    </button>
+  `).join("");
+  document.querySelectorAll(".sample-btn").forEach((b) => {
+    b.addEventListener("click", () => loadSample(b.dataset.key));
+  });
+  if (m.samples.length > 0) loadSample(m.samples[0].key);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,235 @@
+\documentclass[twocolumn,10pt]{article}
+\usepackage[margin=0.72in,columnsep=0.22in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+
+\title{\textbf{Axiom: A Unified Lossless Compressor for\\Multi-Dimensional Numerical Arrays}}
+
+% NOTE FOR SUBMISSION:
+% - For arXiv / camera-ready / single-blind venues (e.g., IEEE DCC): put your real name & affiliation below.
+% - For double-blind peer review (VLDB, SIGMOD, SC): swap to \author{Anonymous Author(s)}.
+\author{Anonymous Author(s)\\\small\textit{(Replace with author name and affiliation for arXiv / camera-ready)}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Lossless numerical compression today splits along a sharp divide. Columnar codecs such as Pcodec and ALP compress 1-D tables and decimal floating-point columns quickly, but discard spatial structure whenever a 2-D or 3-D scientific grid is flattened into a vector. Scientific array compressors such as FPZIP and ZFP exploit 3-D geometry, yet FPZIP decodes below 550~MB/s on modern CPUs and neither library handles integer types or arbitrary IEEE-754 \texttt{NaN} payloads cleanly. Byte-shuffled general compressors such as Blosc+Zstd and Blosc+LZ4 run at multiple gigabytes per second on any type, but leave 23--37\% of compression ratio on the table.
+
+We present \textbf{Axiom}, a single pure-C11 lossless compressor (wire format \texttt{AX07}~v1, file extension \texttt{.ax}) for 1-D through 8-D arrays across all ten standard numeric types (\texttt{float64}, \texttt{float32}, and signed/unsigned 8- to 64-bit integers) with exact bit-level preservation of $-0.0$, subnormals, $\pm\infty$, and quiet or signaling \texttt{NaN} payloads. Axiom combines four ideas inside a compact, frozen format: (1)~exact lattice discovery with a centered quasi-divisor decomposition for decimal and stepped measurements; (2)~a bank of reversible 2-D and 3-D predictors---including a 64-bit Median Edge Detector (MED), 3-D Lorenzo, and Q10 integer lifting---paired with native IEEE-754 predictive coding when floating-point structure dominates; (3)~a parameter-free \emph{Quarter-Octave} bijection (\texttt{RMODE\_BIN\_RANS}) mapping any 64-bit unsigned residual into 256 byte symbols plus verbatim offset bits, coded by 4-way interleaved 32-bit rANS; and (4)~a compile-time-unrolled 4-lane SIMD-BP128 fast path (\texttt{Ultra} mode) alongside deterministic chunking for lock-free parallelism and $O(\text{slice})$ random-access row decoding.
+
+We evaluate Axiom against six official upstream compiled libraries (\texttt{pcodec~1.1.0}, \texttt{cwida/ALP}, \texttt{LLNL/fpzip~1.3.0}, \texttt{LLNL/zfp~1.0.1}, \texttt{Blosc-Zstd-5}, and \texttt{Blosc-LZ4-1}) on \textbf{164 real, un-tiled public arrays totaling 6.60~GB} spanning 3-D atmospheric HPC cubes (SDRBench Hurricane-ISABEL), 2-D climate grids (CESM-ATM), double-precision 3-D turbulence (Miranda), columnar financial Parquet tables (NYC TLC Yellow Taxi Q1 2024), ten multi-domain sensor/geophysical recordings, and twelve unseen scientific holdouts. Across all 6.60~GB (8 threads), \texttt{Axiom-Balanced} achieves the highest overall ratio (\textbf{2.31$\times$}, 5.2\% smaller than Pcodec, 15.0\% smaller than FPZIP, 23.1\% smaller than Blosc-Zstd-5, and 33.8\% smaller than ALP) while decoding at \textbf{3.12~GB/s} (5.9$\times$ faster than FPZIP). On 3-D Hurricane-ISABEL cubes, \texttt{Axiom-Balanced} uses 15.1\% fewer bytes than Pcodec and 7.9\% fewer bytes than FPZIP while decoding 5.9$\times$ faster than FPZIP, and \texttt{Axiom-Fast} beats both FPZIP and ZFP on ratio, encode speed, and decode speed simultaneously. We also document clearly where narrow specialists remain faster or smaller, along with cross-ISA bit-identity checks and 168,304-iteration ASAN/UBSAN fuzzing.
+\end{abstract}
+
+\section{Introduction}
+
+Numerical arrays are the working currency of scientific computing, earth observation, telemetry, and analytics. A single atmospheric simulation dump or climate checkpoint routinely spans tens of gigabytes of 32-bit or 64-bit floating-point grids, while analytical warehouses store billions of decimal prices, coordinates, and timestamps. Compressing these arrays \emph{losslessly}---reconstructing every input bit without alteration---remains essential for archival checkpoints, regression testing, regulatory records, and pipelines sensitive to rounding noise.
+
+In practice, however, engineers rarely get to pick one lossless compressor for an entire stack. Existing libraries excel in narrow corners and struggle outside them:
+\begin{itemize}
+  \item \textbf{1-D columnar codecs} (Pcodec~\cite{pcodec2024}, ALP~\cite{afroozeh2024alp}, Chimp128~\cite{liakos2022chimp}, Gorilla~\cite{pelkonen2015gorilla}) treat data as a one-dimensional vector. ALP reaches 10--48~GB/s decode speeds on decimal floats using FastLanes bit-packing~\cite{afroozeh2023fastlanes}, and Pcodec achieves strong ratios on 1-D columns via histogram-binned tANS. Yet flattening a $100 \times 500 \times 500$ 3-D physical volume to 1-D discards two spatial axes; our ablation in Section~\ref{sec:ablation} shows flattening alone costs 16--30\% in compressed size.
+  \item \textbf{Scientific N-D compressors} (FPZIP~\cite{lindstrom2006fpzip}, ZFP~\cite{lindstrom2014zfp}) preserve 2-D and 3-D grid geometry. FPZIP's 3-D Lorenzo predictor and range coder have set the lossless scientific benchmark for nearly twenty years, yet its bit-by-bit range decoder runs around 440--520~MB/s even on 8 threads. ZFP's reversible mode is faster ($\approx$1.5~GB/s decode), but its orthogonal $4^d$ block transform loses ratio on discontinuous or sparse fields and does not support \texttt{NaN}/\texttt{Inf} values. Neither library compresses integers.
+  \item \textbf{Byte-shuffled general compressors} (Blosc~\cite{alted2010blosc} with Zstd~\cite{collet2016zstd} or LZ4 and Bitshuffle~\cite{masui2015bitshuffle}) accept every dtype and decode at 6--8~GB/s, but without numerical prediction or decimal structure modeling they leave 23--37\% more bytes on disk.
+\end{itemize}
+
+This divide motivates a clear question: \emph{Can a single, self-contained lossless codec match or beat specialized scientific compressors on multi-dimensional grids, stay competitive with columnar codecs on 1-D tables, handle all standard numeric dtypes and arbitrary IEEE-754 \texttt{NaN} payloads bit-for-bit, and still decode at multi-GB/s speeds?}
+
+We built \textbf{Axiom} to answer that question. Axiom is a 246~KB C11 library (wire format \texttt{AX07}~v1, \texttt{.ax} files) with ARM64 NEON and x86-64 AVX2 SIMD kernels, a persistent thread pool, and bindings for Zarr, HDF5, Apache Arrow, a CLI, and a local GUI. Figure~\ref{fig:arch} summarizes the end-to-end architecture.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig0_architecture.pdf}
+  \caption{End-to-end architecture of Axiom (wire format \texttt{AX07}~v1). Every input array passes through exact non-finite separation and deterministic chunking, routes to its lowest-cost reversible transform regime, and exits via Quarter-Octave 4-way rANS (\texttt{Balanced}/\texttt{Fast}/\texttt{Max}) or native SIMD-BP128 (\texttt{Ultra}) into a self-describing, \texttt{XXH64}-verified \texttt{.ax} frame.}
+  \label{fig:arch}
+\end{figure*}
+
+Our main contributions are:
+\begin{enumerate}
+  \item \textbf{Unified multi-regime N-D modeling (Section~\ref{sec:model}).} Axiom selects among exact decimal/dyadic/stepped lattices, a centered quasi-divisor decomposition (\texttt{IntMult}), native IEEE-754 2-D prediction, and reversible 2-D/3-D integer and ordered-word predictors, paired with a bit-exact non-finite overlay.
+  \item \textbf{Quarter-Octave bijection + 4-way rANS (Section~\ref{sec:qoct}).} A parameter-free bijection maps every 64-bit unsigned residual into 256 byte symbols plus verbatim offset bits with zero bin-table header overhead, decoded through four interleaved 32-bit rANS lanes.
+  \item \textbf{Native 32-bit SIMD-BP128 fast path and deterministic chunking (Section~\ref{sec:simd}).} \texttt{Axiom-Ultra} bypasses entropy coding for 4.6--14.3~GB/s decode; deterministic chunking ensures identical bytes across thread counts and $O(\text{slice})$ random-access row reads (31$\times$ faster than full 1T decode).
+  \item \textbf{Multi-GB evaluation against official upstream binaries (Section~\ref{sec:results}).} Across 164 real, un-tiled public arrays totaling 6.60~GB, we benchmark strictly against compiled upstream binaries of all six competitors, keeping NYC Taxi in its native 1-D columnar Parquet layout for fairness.
+\end{enumerate}
+
+\section{Mathematical Model and Pipelines}
+\label{sec:model}
+
+Axiom separates lossless compression into a \textbf{bijective transform} (mapping structured arrays into near-zero integer residuals plus compact side information) and a \textbf{residual entropy coder}. Every transform is strictly invertible in exact arithmetic.
+
+\subsection{Exact Non-Finite Overlay}
+Real datasets frequently mix finite measurements with missing-value markers (\texttt{NaN}) or saturations ($\pm\infty$), and IEEE-754 permits $2^{52}-1$ distinct \texttt{NaN} payloads in \texttt{binary64}. Before modeling, \texttt{PIPE\_ND} scans raw words. If all entries are finite, it emits one zero byte. Otherwise it writes a compact \texttt{nonfin\_sec} overlay: a single 32- or 64-bit word plus a Zstd-compressed bitmask when all non-finite entries share one bit pattern (\texttt{NONFIN\_MIX\_CONST}), or the bitmask plus exact raw words when payloads vary (\texttt{NONFIN\_MIX\_RAW}).
+
+During encoding, non-finite slots are filled with their nearest causal finite neighbor (left, then up, else $0.0$) so predictors stay smooth across gaps. During decoding, the finite payload is reconstructed first and every masked index is overwritten with its exact original raw word. Combined with exact handling of $-0.0$, this guarantees raw-byte identity for every IEEE-754 word.
+
+\subsection{Exact Lattice Discovery and Centered Quasi-Divisor}
+Sensors and financial feeds rarely use all 53 significand bits of \texttt{float64}; values typically lie on a regular grid $x_i = a + q_i \cdot s$ ($q_i \in \mathbb{Z}$, e.g., $s = 10^{-k}$, $2^{-k}$, or step $\Delta$). Because $10^{-k}$ is not exact in binary floating point, Axiom verifies every lattice candidate by round-tripping in IEEE-754 round-to-nearest-even with FMA contraction disabled (\texttt{\#pragma STDC FP\_CONTRACT OFF}) and recording any 1-ULP or outlier mismatches in a sparse exact patch list. Axiom supports global (\texttt{PIPE\_LATTICE\_GLOBAL}), per-column with optional cross-column Q10 integer lifting (\texttt{PIPE\_LATTICE\_COL}), and Viterbi $O(R)$ per-row (\texttt{PIPE\_LATTICE\_ROW}) lattices.
+
+\textbf{Centered Quasi-Divisor (\texttt{tag = 254}).} After quantization, many integer streams cluster near multiples of a modulus $M \ge 2$ (such as 5- or 10-cent prices) with occasional $\pm 1$ jitter that breaks exact GCD. Axiom splits each integer $q_i$ into centered quotient and remainder:
+\begin{equation}
+  k_i = \left\lfloor \frac{q_i + \lfloor M/2 \rfloor}{M} \right\rfloor, \quad
+  r_i = q_i - M k_i \in \bigl[-\lfloor M/2 \rfloor,\, \lfloor (M-1)/2 \rfloor\bigr].
+\end{equation}
+Reconstruction $q_i = M k_i + r_i$ is exact in 64-bit modular arithmetic for every $M \ge 2$. When most samples lie on $M\mathbb{Z}$, $r_i$ is mostly zero while $k_i$ shrinks by $\log_2 M$ bits/element. For $M = 10$, 128-bit division is replaced by a 2-cycle reciprocal multiply (\texttt{qdiv10}). If $r_i$ is uniform mod $M$, the selector rejects the split automatically.
+
+\subsection{Reversible 2-D and 3-D Predictor Banks}
+Given integer indices or order-preserving mapped floats (\texttt{ordered\_u32}/\texttt{ordered\_u64}), every predictor emits zigzagged modular residuals $e_i = \operatorname{zigzag}((u_i - \hat{u}_i) \bmod 2^W)$ ($W \in \{32,64\}$), so wraparound never loses a bit.
+
+\textbf{2-D Bank (\texttt{IPRED\_*}, 15 modes):} identity, row differences $(1-T)^k$ ($k=1..4$), column differences $(1-S)^k$ ($k=1..2$), 2-D Lorenzo ($N+W-NW$)~\cite{ibarria2003lorenzo}, 64-bit Median Edge Detector (MED)~\cite{weinberger2000loco}, mixed/diagonal stencils, and a 3-tap Q10 integer lifting predictor $\lfloor(aW + bN + cNW + 512)/1024\rfloor$ (6 bytes of weights solved by ridge least squares).
+
+\textbf{3-D Bank (\texttt{IP3D\_*}, 6 modes, \texttt{tag = 32..37}):} for 3-D volumes $(D_0, D_1, D_2)$: 3-D Lorenzo ($T+N+W-TN-TW-NW+TNW$), temporal-delta MED (\texttt{IP3D\_T1\_MED}), anisotropic \texttt{T1\_W1}/\texttt{T1\_H1}, per-slice 2-D MED, and 4-tap Q10 3-D lifting (9 bytes of weights).
+
+\textbf{Native Binary64 Prediction (\texttt{PIPE\_FLOAT\_PRED}):} for smooth \texttt{float64} fields whose values cross powers of two (such as hydrodynamic turbulence), predicting directly in binary64 (polynomials, 2-D Lorenzo, MED, 4-tap PDE stencil, cross-column regression) with FP contraction disabled avoids exponent-boundary kinks; the encoder then stores the exact ordered-ULP difference $\operatorname{ord}(x_i) - \operatorname{ord}(\hat{x}_i)$.
+
+\section{Entropy Coding, SIMD Fast Path, and Chunking}
+
+\subsection{Quarter-Octave Bijection (\texttt{RMODE\_BIN\_RANS})}
+\label{sec:qoct}
+Prediction residuals typically peak sharply at zero with a heavy, roughly log-uniform tail spanning up to 64 bits. Rather than optimizing and serializing a data-dependent histogram bin table per chunk, Axiom maps every $v \in [0, 2^{64}-1]$ bijectively to $(\text{sym}, \text{off})$ with $\text{sym} \in \{0,\dots,255\}$:
+\begin{itemize}
+  \item For $0 \le v \le 15$: $\text{sym} = v$, $\text{sh} = 0$ (exact single-value bins).
+  \item For $v \ge 16$: let $b = \lfloor \log_2 v \rfloor \in [4, 63]$. Partition $[2^b, 2^{b+1})$ into four equal sub-intervals using the two bits below the leading 1-bit:
+  \begin{equation}
+    \text{sh} = b - 2,\quad
+    q = \lfloor v / 2^{\text{sh}} \rfloor - 4 \in \{0,1,2,3\},
+  \end{equation}
+  \begin{equation}
+    \text{sym} = 16 + 4(b-4) + q \in [16, 255],\quad
+    \text{off} = v \bmod 2^{\text{sh}}.
+  \end{equation}
+\end{itemize}
+The maximum symbol $255$ has $\text{sh} = 61$ and covers $[7\cdot 2^{61}, 2^{64}-1]$, so all 256 byte values are utilized and the map is an exact bijection onto $[0, 2^{64}-1]$ with \textbf{zero header overhead}. Inside any quarter-octave bin, replacing a smooth decreasing density with uniform offset bits adds at most $\approx 0.015$ bits/symbol of redundancy.
+
+The byte stream \texttt{sym} is compressed by a \textbf{4-way interleaved 32-bit rANS} coder~\cite{duda2013ans} (\texttt{PROB\_BITS = 12}, 16-bit renormalization) whose four independent states saturate out-of-order execution units, while raw \texttt{off} bits are packed linearly for branchless 64-bit reads. Axiom also chooses among \texttt{RMODE\_ZERO}, \texttt{RMODE\_DICT} ($\le 256$ uniques), \texttt{RMODE\_RANS1}, Split-Golomb-Rice rANS, truncated byte-plane shuffle, and \texttt{RMODE\_SIMD\_BP}.
+
+\subsection{Native 32-Bit SIMD-BP128 and Deterministic Chunking}
+\label{sec:simd}
+When decode throughput matters most, \texttt{Axiom-Ultra} bypasses entropy coding and writes 4-lane striped SIMD-BP128~\cite{lemire2015simd} blocks of 128 residuals with sparse outlier trimming (up to 8 exceptions per block when a spike inflates bit-width by $\ge 4$ bits) and compile-time-unrolled NEON/AVX2 kernels. For 8--32-bit integers and \texttt{float32}, direct 32-bit blocks (\texttt{tag = 40..44}) avoid widening through \texttt{int64}, halving memory traffic.
+
+Axiom provides four presets: \texttt{ultra}, \texttt{fast}, \texttt{balanced} (default), and \texttt{max}. For arrays above 32,768 elements with $\ge 2$ threads, \texttt{PIPE\_CHUNKED} splits the outer axis (or spatial strips for wide 3-D volumes) into a deterministic chunk count $K \in [2,64]$ derived purely from shape, guaranteeing identical compressed bytes at 2T, 4T, or 8T and enabling $O(\text{slice})$ random-access row decoding (\texttt{ax07\_decode\_rows}) via its seek table. Every frame is verified by an end-to-end 64-bit \texttt{XXH64} digest and strict bounds checks.
+
+\section{Experimental Methodology}
+
+All experiments ran on an Apple M1 Pro (\texttt{macOS 26.5.1}, \texttt{arm64}, 8P+2E cores), compiled with Clang \texttt{-O3 -mcpu=native} (\texttt{-ffp-contract=off} for Axiom). Every baseline is an \textbf{official upstream compiled binary}:
+\begin{itemize}
+  \item \textbf{Pcodec 1.1.0} (official Rust binary, default \texttt{ChunkConfig}, 8-chunk parallel pool for 8T).
+  \item \textbf{ALP} (\texttt{cwida/ALP} official SIGMOD~'24 C++ + FastLanes \texttt{ffor}/\texttt{unffor}/\texttt{falp}, \texttt{float64} and \texttt{float32}, 1T/8T). Strict verification on Hurricane-ISABEL \texttt{float32} caught an upstream codegen bug in \texttt{cwida/ALP}'s \texttt{src/falp.cpp} for full-width vectors (\texttt{bw=32/64}, where \texttt{register\_0 *= frac10} truncates floats to integers); without altering upstream source, our wrapper routes full-width vectors through ALP's official \texttt{unffor + alp::decoder} path so all 153 float arrays pass bit-exact checks.
+  \item \textbf{FPZIP 1.3.0} (\texttt{LLNL/fpzip}, \texttt{FPZIP\_FP\_FAST}, \texttt{prec=0}, native 1-D/2-D/3-D geometry, outer-slab 8T).
+  \item \textbf{ZFP 1.0.1} (\texttt{zfpy} lossless \texttt{tolerance=-1}, native 1-D--4-D, all 136 finite float arrays).
+  \item \textbf{Blosc 1.11.4} (\texttt{Zstd-5 + Byte-Shuffle} and \texttt{LZ4-1 + Bit-Shuffle}, native internal thread pool).
+\end{itemize}
+
+\textbf{Real Multi-GB Public Corpus (164 Arrays, 6.60~GB).} We benchmark 164 distinct, un-tiled public arrays totaling 6,604.7~MB (SHA-256 manifest in \texttt{provenance\_sha256.txt}):
+(1)~\emph{SDRBench~\cite{zhao2020sdrbench} Hurricane-ISABEL} (13 primary $100\times 500\times 500$ \texttt{f32} cubes, 1,300.0~MB, excluding \texttt{.log10} duplicates);
+(2)~\emph{SDRBench CESM-ATM} (all 77 $1800\times 3600$ \texttt{f32} climate grids, 1,995.8~MB);
+(3)~\emph{SDRBench Miranda} (all 7 $256\times 384\times 384$ \texttt{f64} turbulence cubes, 2,113.9~MB);
+(4)~\emph{NYC TLC Yellow Taxi Q1 2024 Parquet}~\cite{nyctaxi2024} (36 \texttt{f64+NaN} columns, 917.3~MB, and 9 \texttt{i64} columns, 229.3~MB, passed \textbf{column-by-column in native 1-D Parquet layout} so ALP and Pcodec run on their optimal layout);
+(5)~\emph{Multi-Domain Public} (10 real datasets across \texttt{i16}/\texttt{i32}/\texttt{f32}/\texttt{f64+NaN}, 20.7~MB); and
+(6)~\emph{Sealed Scientific Holdouts} (12 unseen 2-D/3-D arrays, 27.6~MB).
+
+\section{Results and Analysis}
+\label{sec:results}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/fig1_pareto.pdf}
+  \caption{Compression ratio vs. 8-thread decode throughput (log scale) across all 153 real \texttt{float32}/\texttt{float64} arrays (6.37~GB). \texttt{Axiom-Balanced} and \texttt{Axiom-Fast} lead in ratio at $\approx$3~GB/s decode (nearly 6$\times$ faster than FPZIP); \texttt{Axiom-Ultra} reaches 4.5~GB/s while beating Blosc-Zstd, ZFP, and ALP in ratio.}
+  \label{fig:pareto}
+\end{figure}
+
+\begin{table*}[t]
+\centering
+\caption{Grand Total across all 164 real, un-tiled public arrays (6,604.7~MB raw, 8 threads) and the exact apples-to-apples 153-file floating-point subset (6,366.5~MB, 8 threads). Best ratio in bold.}
+\label{tab:grand}
+\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\textbf{All 164 Real Public Arrays (6.60~GB, 8T)}} & \multicolumn{3}{c}{\textbf{Float-Only Subset (153 files, 6.37~GB)}} \\
+\cmidrule(lr){2-5} \cmidrule(l){6-8}
+\textbf{Codec} & \textbf{Comp. (MB)} & \textbf{Ratio} & \textbf{Enc (MB/s)} & \textbf{Dec (MB/s)} & \textbf{Comp. (MB)} & \textbf{Ratio} & \textbf{vs Pcodec} \\
+\midrule
+\textbf{Axiom-Balanced} & \textbf{2,856.29} & \textbf{2.31$\times$} & 246 & 3,123 & \textbf{2,822.23} & \textbf{2.26$\times$} & \textbf{-5.26\%} \\
+\textbf{Axiom-Fast}     & \textbf{2,966.30} & \textbf{2.23$\times$} & 806 & 2,967 & \textbf{2,931.34} & \textbf{2.17$\times$} & \textbf{-1.60\%} \\
+\textbf{Axiom-Ultra}    & 3,612.91 & 1.83$\times$ & 1,300 & 4,579 & 3,571.98 & 1.78$\times$ & +19.91\% \\
+Pcodec 1.1.0            & 3,013.50 & 2.19$\times$ & 1,524 & 3,992 & 2,978.90 & 2.14$\times$ & 0.00\% \\
+FPZIP (LLNL 1.3.0)      & --- & --- & --- & --- & 3,321.76 & 1.92$\times$ & +11.51\% \\
+ZFP (LLNL 1.0.1)*       & --- & --- & --- & --- & 3,674.85* & 1.65$\times$* & *(136 finite)* \\
+ALP (cwida)             & --- & --- & --- & --- & 4,262.54 & 1.49$\times$ & +43.09\% \\
+Blosc-Zstd-5            & 3,712.99 & 1.78$\times$ & 1,038 & 6,684 & 3,640.25 & 1.75$\times$ & +22.20\% \\
+Blosc-LZ4-1             & 4,122.92 & 1.60$\times$ & 8,261 & 7,049 & 4,047.22 & 1.57$\times$ & +35.86\% \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\footnotesize{*On the 136-file finite float subset (6,054.8~MB) where ZFP runs, \texttt{Axiom-Balanced} uses 2,815.91~MB (2.15$\times$, 3,040~MB/s dec) vs ZFP 3,674.85~MB (1.65$\times$, 1,531~MB/s dec) and FPZIP 3,271.07~MB (1.85$\times$, 505~MB/s dec). ALP decodes at 23,358~MB/s and FPZIP at 522~MB/s on the 153-file float subset.}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_domains.pdf}
+  \caption{Domain-by-domain compression ratio at 8 threads across all six real public workloads. Separate vertical scales keep low-ratio turbulent double-precision cubes and high-ratio tabular columns equally readable.}
+  \label{fig:domains}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Domain-by-domain compression ratio (and decode speed in GB/s) at 8 threads across all 164 real public arrays.}
+\label{tab:domains}
+\small
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+\textbf{Domain (Files, Raw)} & \textbf{Ax-Bal} & \textbf{Ax-Fast} & \textbf{Ax-Ult} & \textbf{Pcodec} & \textbf{ALP} & \textbf{FPZIP} & \textbf{ZFP} & \textbf{B-Zstd} & \textbf{B-LZ4} \\
+\midrule
+Isabel 3D f32 (13, 1.30G) & \textbf{2.18$\times$} {\scriptsize(2.6)} & 2.06$\times$ {\scriptsize(2.5)} & 1.63$\times$ {\scriptsize(5.8)} & 1.85$\times$ {\scriptsize(8.3)} & 1.46$\times$ {\scriptsize(35.5)} & 2.00$\times$ {\scriptsize(0.4)} & 1.57$\times$ {\scriptsize(1.7)} & 1.72$\times$ {\scriptsize(6.5)} & 1.53$\times$ {\scriptsize(7.4)} \\
+CESM 2D f32 (77, 2.00G)   & \textbf{2.85$\times$} {\scriptsize(2.9)} & 2.77$\times$ {\scriptsize(2.7)} & 2.23$\times$ {\scriptsize(7.0)} & 2.74$\times$ {\scriptsize(7.2)} & 1.46$\times$ {\scriptsize(32.3)} & 2.45$\times$ {\scriptsize(0.5)} & 2.00$\times$ {\scriptsize(1.5)} & 1.96$\times$ {\scriptsize(6.6)} & 1.74$\times$ {\scriptsize(6.4)} \\
+Miranda 3D f64 (7, 2.11G) & \textbf{1.45$\times$} {\scriptsize(3.2)} & 1.39$\times$ {\scriptsize(3.0)} & 1.19$\times$ {\scriptsize(2.9)} & 1.42$\times$ {\scriptsize(1.9)} & 1.14$\times$ {\scriptsize(13.8)} & 1.42$\times$ {\scriptsize(0.5)} & 1.41$\times$ {\scriptsize(1.6)} & 1.27$\times$ {\scriptsize(7.7)} & 1.22$\times$ {\scriptsize(7.8)} \\
+Taxi 1D i64 (9, 229M)     & \textbf{7.35$\times$} {\scriptsize(4.6)} & 7.20$\times$ {\scriptsize(4.5)} & 6.34$\times$ {\scriptsize(6.9)} & 7.34$\times$ {\scriptsize(14.1)} & --- & --- & --- & 3.39$\times$ {\scriptsize(7.1)} & 3.30$\times$ {\scriptsize(6.9)} \\
+Taxi 1D f64 (36, 917M)    & 16.18$\times$ {\scriptsize(4.9)} & 15.43$\times$ {\scriptsize(4.8)} & 10.33$\times$ {\scriptsize(6.1)} & \textbf{17.64$\times$} {\scriptsize(13.0)} & 7.09$\times$ {\scriptsize(48.3)} & 2.69$\times$ {\scriptsize(1.0)} & 1.88$\times$* {\scriptsize(1.2)} & 5.42$\times$ {\scriptsize(5.4)} & 3.17$\times$ {\scriptsize(6.7)} \\
+Public Multi (10, 21M)    & \textbf{3.68$\times$} {\scriptsize(1.7)} & 3.45$\times$ {\scriptsize(1.8)} & 2.29$\times$ {\scriptsize(4.1)} & 2.80$\times$ {\scriptsize(3.5)} & 1.86$\times$* {\scriptsize(12.8)} & 1.43$\times$* {\scriptsize(0.5)} & 1.01$\times$* {\scriptsize(0.6)} & 1.69$\times$ {\scriptsize(3.8)} & 1.34$\times$ {\scriptsize(5.9)} \\
+Sealed Hold (12, 28M)     & \textbf{6.77$\times$} {\scriptsize(3.6)} & 6.14$\times$ {\scriptsize(3.5)} & 4.36$\times$ {\scriptsize(4.3)} & 3.52$\times$ {\scriptsize(5.6)} & 2.52$\times$ {\scriptsize(26.0)} & 1.57$\times$ {\scriptsize(0.6)} & 1.26$\times$* {\scriptsize(1.1)} & 1.43$\times$ {\scriptsize(6.2)} & 1.24$\times$ {\scriptsize(6.2)} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Overall 6.60~GB Corpus and Domain Results}
+Figures~\ref{fig:pareto}--\ref{fig:domains} and Tables~\ref{tab:grand}--\ref{tab:domains} present the 8-thread results. Across all 6.60~GB, both \texttt{Axiom-Balanced} (\textbf{2.31$\times$}, -5.22\% vs Pcodec) and \texttt{Axiom-Fast} (\textbf{2.23$\times$}, -1.57\% vs Pcodec) achieve smaller total archives than every upstream competitor. Against the \emph{oracle per-file best} of all six competitors, \texttt{Axiom-Balanced} wins \textbf{111 of 164 files (67.7\%)} outright (11/13 Isabel, 71/77 CESM-ATM, 10/10 Public Multi-Domain, 9/12 Sealed Holdouts, 6/9 Taxi \texttt{i64}).
+
+Compared to \texttt{LLNL/fpzip} on the 6.37~GB float subset, \texttt{Axiom-Balanced} uses \textbf{15.0\% fewer bytes} while decoding \textbf{5.93$\times$ faster} (3,095 vs 522~MB/s), and \texttt{Axiom-Fast} strictly dominates FPZIP on ratio (2.17$\times$ vs 1.92$\times$), encode speed (786 vs 680~MB/s), and decode speed (5.63$\times$ faster). On 3-D Hurricane-ISABEL, \texttt{Axiom-Balanced} cuts 15.1\% off Pcodec and 7.9\% off FPZIP. On 3-D double-precision Miranda, ZFP wins the four smooth velocity/pressure fields (1.44--1.53$\times$) but drops on \texttt{density} (2.39$\times$ vs Axiom 2.85$\times$) and \texttt{diffusivity}/\texttt{viscosity} (1.07$\times$ vs 1.16$\times$), while Pcodec trails on \texttt{pressure}/\texttt{velocity}; \texttt{Axiom-Balanced} stays strong on all seven fields to win total size (1,460.8~MB) at 3.23~GB/s decode (1.7$\times$ faster than Pcodec, 2.0$\times$ faster than ZFP, 6.2$\times$ faster than FPZIP).
+
+On 1-D NYC Taxi \texttt{f64+NaN} Parquet columns, Pcodec's learned 256-bin histogram fits multi-modal currency spikes (\$0, \$1, \$2 tips; \$70 flat fares) 9.1\% tighter than Axiom's fixed quarter-octave bins (17.64$\times$ vs 16.18$\times$), while Axiom still beats ALP by 2.28$\times$ and Blosc-Zstd by 2.98$\times$. Conversely, when the January 2024 \texttt{f64} columns are stored as a row-major 2-D matrix ($2.96\text{M}\times 12$, 284.6~MB), Axiom's \texttt{PIPE\_LATTICE\_COL} reaches \textbf{12.79$\times$} (4.70~GB/s decode) vs Pcodec 9.88$\times$ (-22.7\%) and ALP 1.92$\times$.
+
+\subsection{Strict 1T-vs-1T Subset}
+On a 26-array single-threaded subset drawn across all six domains (746.8~MB raw; 22 float arrays = 690.4~MB), \texttt{Axiom-Balanced} again achieves the highest ratio (\textbf{2.97$\times$}, 251.15~MB, 751~MB/s dec) ahead of Pcodec (2.86$\times$, 261.09~MB, 316~MB/s enc / 2,344~MB/s dec), Blosc-Zstd-5 (2.22$\times$), and Blosc-LZ4-1 (1.90$\times$). On the 22 float arrays, \texttt{Axiom-Balanced} (2.89$\times$, 772~MB/s dec) beats FPZIP (2.41$\times$, 143~MB/s dec; 5.4$\times$ faster decode) and ALP (1.54$\times$, 10,202~MB/s dec), while \texttt{Axiom-Fast} encodes faster than Pcodec (346 vs 316~MB/s).
+
+\subsection{Ablations, Scaling, Random Access, and Verification}
+\label{sec:ablation}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig3_ablation_scaling.pdf}
+  \caption{(a)~Flattening three 100~MB Hurricane-ISABEL 3-D cubes to 1-D puts Axiom within 1\% of Pcodec, whereas native 3-D prediction reduces compressed size by 16.2--29.8\%. (b)~Multi-core decode scaling on the 189.7~MB finite NYC Taxi matrix reaches 9.8--14.3~GB/s with identical ratio at 2T/4T/8T, while $O(\text{slice})$ random access reads 10k rows in 3.69~ms.}
+  \label{fig:ablation}
+\end{figure*}
+
+Figure~\ref{fig:ablation} isolates Axiom's two main engineering advantages.
+\textbf{Dimensionality ablation:} encoding three 100~MB Hurricane-ISABEL cubes (\texttt{Pf48}, \texttt{TCf48}, \texttt{Uf48}) as 1-D flattened vectors yields 59.33, 52.43, and 64.48~MB---within 1\% of Pcodec (59.92, 52.68, 64.87~MB). Native 3-D prediction drops sizes to \textbf{41.67, 41.40, and 54.03~MB} (\textbf{-29.8\%, -21.0\%, and -16.2\%} vs 1-D).
+
+\textbf{Scaling and $O(\text{slice})$ random access:} on the finite 8-column January 2024 Taxi matrix ($2,964,624\times 8$ \texttt{f64}, 189.74~MB), 1T$\to$8T scales \texttt{Axiom-Balanced} decode from 1,305 to \textbf{9,809~MB/s} (7.52$\times$) with identical 9.48$\times$ ratio at 2T/4T/8T; \texttt{Axiom-Fast} reaches 4.09/10.27~GB/s (enc/dec) and \texttt{Axiom-Ultra} hits 5.12/\textbf{14.34~GB/s}. Reading a 10,000-row middle slice via \texttt{ax07\_decode\_rows} takes \textbf{3.69~ms} vs 115.34~ms full 1T decode (\textbf{31.2$\times$ faster}).
+
+\textbf{Cross-ISA determinism and fuzzing:} cross-compiling Axiom's AVX2 backend (\texttt{-target x86\_64-apple-macos13 -mavx2 -mfma -ffp-contract=off -Werror}) builds with zero warnings. Across \textbf{104/104} diverse arrays (1-D--4-D, all 10 dtypes, custom \texttt{NaN}s, all 4 presets), ARM64 NEON and scalar builds emit byte-identical archives and cross-decode cleanly. Under ASAN+UBSAN (\texttt{fuzz\_decode.c}), \textbf{168,304} adversarial mutation and header-forging tests ran with zero errors.
+
+\section{Related Work}
+Gorilla~\cite{pelkonen2015gorilla}, Chimp128~\cite{liakos2022chimp}, and FPC~\cite{burtscher2009fpc} compress 1-D floating-point streams using XOR residuals or hash predictors. ALP~\cite{afroozeh2024alp} scales decimal floats into integers packed with FastLanes~\cite{afroozeh2023fastlanes}, while Pcodec~\cite{pcodec2024} pairs 1-D delta/multiplier transforms with learned 256-bin histogram tANS. For scientific arrays, Lorenzo prediction~\cite{ibarria2003lorenzo} and FPZIP~\cite{lindstrom2006fpzip} apply 3-D predictive coding over order-preserving words, and ZFP~\cite{lindstrom2014zfp} provides a reversible $4^d$ orthogonal transform. Blosc~\cite{alted2010blosc} and Bitshuffle~\cite{masui2015bitshuffle} apply generic byte/bit transposition before Zstd~\cite{collet2016zstd} or LZ4. Axiom bridges these families by unifying 2-D/3-D prediction (including 64-bit MED~\cite{weinberger2000loco} and Q10 lifting), exact decimal lattices, zero-header Quarter-Octave rANS, and SIMD-BP128~\cite{lemire2015simd} in one multi-dtype C11 codec.
+
+\section{Limitations and Conclusion}
+Three clear boundaries remain: (1)~ALP decodes pure 1-D floats 5--10$\times$ faster than \texttt{Axiom-Ultra} (23--48~GB/s) at $\approx$2.3$\times$ larger size; (2)~Pcodec's learned histogram wins multi-modal 1-D currency columns by 9\%; and (3)~Blosc-LZ4 encodes incompressible noise faster (8.3~GB/s). Adding an optional lightweight learned-bin mode for 1-D columns is straightforward future work.
+
+Overall, Axiom demonstrates that one compact, deterministic C11 codec can lead the aggregate ratio across 6.60~GB of real multi-domain arrays (2.31$\times$), preserve arbitrary IEEE-754 bit patterns and integer dtypes, decode at 3.1--14.3~GB/s, and outperform the classic scientific lossless standard FPZIP by 15\% in size and nearly 6$\times$ in decode speed.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}
