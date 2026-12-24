@@ -1,5 +1,5 @@
-\documentclass[twocolumn,10pt]{article}
-\usepackage[margin=0.72in,columnsep=0.22in]{geometry}
+\documentclass[11pt]{article}
+\usepackage[margin=1.0in]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
@@ -7,6 +7,8 @@
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
 \usepackage{cite}
+\usepackage{setspace}
+\setstretch{1.08}
 
 \title{\textbf{Axiom: A Unified Lossless Compressor for\\Multi-Dimensional Numerical Arrays}}
 
@@ -41,12 +43,12 @@ This divide motivates a clear question: \emph{Can a single, self-contained lossl
 
 We built \textbf{Axiom} to answer that question. Axiom is a 246~KB C11 library (wire format v1, \texttt{.ax} files) with ARM64 NEON and x86-64 AVX2 SIMD kernels, a persistent thread pool, and bindings for Zarr, HDF5, Apache Arrow, a CLI, and a local GUI. Figure~\ref{fig:arch} summarizes the end-to-end architecture.
 
-\begin{figure*}[t]
+\begin{figure}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig0_architecture.pdf}
   \caption{End-to-end architecture of Axiom (v1). Every input array passes through exact non-finite separation and deterministic chunking, routes to its lowest-cost reversible transform regime, and exits via Quarter-Octave 4-way rANS (\texttt{Balanced}/\texttt{Fast}/\texttt{Max}) or native SIMD-BP128 (\texttt{Ultra}) into a self-describing, \texttt{XXH64}-verified \texttt{.ax} frame.}
   \label{fig:arch}
-\end{figure*}
+\end{figure}
 
 Our main contributions are:
 \begin{enumerate}
@@ -136,12 +138,12 @@ All experiments ran on an Apple M1 Pro (\texttt{macOS 26.5.1}, \texttt{arm64}, 8
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/fig1_pareto.pdf}
+  \includegraphics[width=0.80\textwidth]{figures/fig1_pareto.pdf}
   \caption{Compression ratio vs. 8-thread decode throughput (log scale) across all 153 real \texttt{float32}/\texttt{float64} arrays (6.37~GB). \texttt{Axiom-Balanced} and \texttt{Axiom-Fast} lead in ratio at $\approx$3~GB/s decode (nearly 6$\times$ faster than FPZIP); \texttt{Axiom-Ultra} reaches 4.5~GB/s while beating Blosc-Zstd, ZFP, and ALP in ratio.}
   \label{fig:pareto}
 \end{figure}
 
-\begin{table*}[t]
+\begin{table}[t]
 \centering
 \caption{Grand Total across all 164 real, un-tiled public arrays (6,604.7~MB raw, 8 threads) and the exact apples-to-apples 153-file floating-point subset (6,366.5~MB, 8 threads). Best ratio in bold.}
 \label{tab:grand}
@@ -163,22 +165,24 @@ Blosc-Zstd-5            & 3,712.99 & 1.78$\times$ & 1,038 & 6,684 & 3,640.25 & 1
 Blosc-LZ4-1             & 4,122.92 & 1.60$\times$ & 8,261 & 7,049 & 4,047.22 & 1.57$\times$ & +35.86\% \\
 \bottomrule
 \end{tabular}
-\vspace{2pt}
-\footnotesize{*On the 136-file finite float subset (6,054.8~MB) where ZFP runs, \texttt{Axiom-Balanced} uses 2,815.91~MB (2.15$\times$, 3,040~MB/s dec) vs ZFP 3,674.85~MB (1.65$\times$, 1,531~MB/s dec) and FPZIP 3,271.07~MB (1.85$\times$, 505~MB/s dec). ALP decodes at 23,358~MB/s and FPZIP at 522~MB/s on the 153-file float subset.}
-\end{table*}
+\vspace{4pt}
 
-\begin{figure*}[t]
+\footnotesize{*On the 136-file finite float subset (6,054.8~MB) where ZFP runs, \texttt{Axiom-Balanced} uses 2,815.91~MB (2.15$\times$, 3,040~MB/s dec) vs ZFP 3,674.85~MB (1.65$\times$, 1,531~MB/s dec) and FPZIP 3,271.07~MB (1.85$\times$, 505~MB/s dec). ALP decodes at 23,358~MB/s and FPZIP at 522~MB/s on the 153-file float subset.}
+\end{table}
+
+\begin{figure}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig2_domains.pdf}
   \caption{Domain-by-domain compression ratio at 8 threads across all six real public workloads. Separate vertical scales keep low-ratio turbulent double-precision cubes and high-ratio tabular columns equally readable.}
   \label{fig:domains}
-\end{figure*}
+\end{figure}
 
-\begin{table*}[t]
+\begin{table}[t]
 \centering
 \caption{Domain-by-domain compression ratio (and decode speed in GB/s) at 8 threads across all 164 real public arrays.}
 \label{tab:domains}
-\small
+\footnotesize
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrrrrrrrr@{}}
 \toprule
 \textbf{Domain (Files, Raw)} & \textbf{Ax-Bal} & \textbf{Ax-Fast} & \textbf{Ax-Ult} & \textbf{Pcodec} & \textbf{ALP} & \textbf{FPZIP} & \textbf{ZFP} & \textbf{B-Zstd} & \textbf{B-LZ4} \\
@@ -192,7 +196,7 @@ Public Multi (10, 21M)    & \textbf{3.68$\times$} {\scriptsize(1.7)} & 3.45$\tim
 Sealed Hold (12, 28M)     & \textbf{6.77$\times$} {\scriptsize(3.6)} & 6.14$\times$ {\scriptsize(3.5)} & 4.36$\times$ {\scriptsize(4.3)} & 3.52$\times$ {\scriptsize(5.6)} & 2.52$\times$ {\scriptsize(26.0)} & 1.57$\times$ {\scriptsize(0.6)} & 1.26$\times$* {\scriptsize(1.1)} & 1.43$\times$ {\scriptsize(6.2)} & 1.24$\times$ {\scriptsize(6.2)} \\
 \bottomrule
 \end{tabular}
-\end{table*}
+\end{table}
 
 \subsection{Overall 6.60~GB Corpus and Domain Results}
 Figures~\ref{fig:pareto}--\ref{fig:domains} and Tables~\ref{tab:grand}--\ref{tab:domains} present the 8-thread results. Across all 6.60~GB, both \texttt{Axiom-Balanced} (\textbf{2.31$\times$}, -5.22\% vs Pcodec) and \texttt{Axiom-Fast} (\textbf{2.23$\times$}, -1.57\% vs Pcodec) achieve smaller total archives than every upstream competitor. Against the \emph{oracle per-file best} of all six competitors, \texttt{Axiom-Balanced} wins \textbf{111 of 164 files (67.7\%)} outright (11/13 Isabel, 71/77 CESM-ATM, 10/10 Public Multi-Domain, 9/12 Sealed Holdouts, 6/9 Taxi \texttt{i64}).
@@ -207,12 +211,12 @@ On a 26-array single-threaded subset drawn across all six domains (746.8~MB raw;
 \subsection{Ablations, Scaling, Random Access, and Verification}
 \label{sec:ablation}
 
-\begin{figure*}[t]
+\begin{figure}[t]
   \centering
   \includegraphics[width=\textwidth]{figures/fig3_ablation_scaling.pdf}
   \caption{(a)~Flattening three 100~MB Hurricane-ISABEL 3-D cubes to 1-D puts Axiom within 1\% of Pcodec, whereas native 3-D prediction reduces compressed size by 16.2--29.8\%. (b)~Multi-core decode scaling on the 189.7~MB finite NYC Taxi matrix reaches 9.8--14.3~GB/s with identical ratio at 2T/4T/8T, while $O(\text{slice})$ random access reads 10k rows in 3.69~ms.}
   \label{fig:ablation}
-\end{figure*}
+\end{figure}
 
 Figure~\ref{fig:ablation} isolates Axiom's two main engineering advantages.
 \textbf{Dimensionality ablation:} encoding three 100~MB Hurricane-ISABEL cubes (\texttt{Pf48}, \texttt{TCf48}, \texttt{Uf48}) as 1-D flattened vectors yields 59.33, 52.43, and 64.48~MB---within 1\% of Pcodec (59.92, 52.68, 64.87~MB). Native 3-D prediction drops sizes to \textbf{41.67, 41.40, and 54.03~MB} (\textbf{-29.8\%, -21.0\%, and -16.2\%} vs 1-D).
