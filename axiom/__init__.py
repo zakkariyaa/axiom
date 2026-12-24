@@ -1,8 +1,8 @@
-"""Axiom -- Unified Lossless N-D Numerical Compressor (wire format AX07 v1)."""
+"""Axiom -- Unified Lossless N-D Numerical Compressor (v1)."""
 from __future__ import annotations
 
 from .codec import (
-    AX07Error,
+    AxiomError,
     MAGIC,
     MODES,
     PIPE_NAMES,
@@ -12,11 +12,8 @@ from .codec import (
     encode,
     encode_verbose,
 )
-from .zarr_codec import AX07Codec
+from .zarr_codec import AxiomCodec
 from .arrow_codec import decode_table, encode_table
-
-AxiomError = AX07Error
-AxiomCodec = AX07Codec
 
 __version__ = "1.0.0"
 
@@ -25,9 +22,7 @@ __all__ = [
     "MAGIC",
     "MODES",
     "PIPE_NAMES",
-    "AX07Error",
     "AxiomError",
-    "AX07Codec",
     "AxiomCodec",
     "encode",
     "encode_verbose",

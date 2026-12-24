@@ -1,5 +1,5 @@
 /*
- * ax07_simd.h -- ARM64 NEON SIMD accelerated kernels for AX07
+ * axiom_simd.h -- ARM64 NEON SIMD accelerated kernels for Axiom
  * (with portable C11 scalar fallbacks for non-ARM64 targets).
  *
  * Vectorizes:
@@ -10,35 +10,35 @@
  *   - simd_integerize_dec_or_dyadic (zero-anchor fast path via NEON vrndnq_f64 + vcvtq_s64_f64!)
  *   - simd_reconstruct_dec_or_dyadic (zero-anchor fast path via NEON vcvtq_f64_s64!)
  */
-#ifndef AX07_SIMD_H
-#define AX07_SIMD_H
+#ifndef AXIOM_SIMD_H
+#define AXIOM_SIMD_H
 
-#include "ax07_common.h"
+#include "axiom_common.h"
 
-#if !defined(AX07_FORCE_SCALAR) && (defined(__aarch64__) || defined(_M_ARM64))
+#if !defined(AXIOM_FORCE_SCALAR) && (defined(__aarch64__) || defined(_M_ARM64))
 #include <arm_neon.h>
-#define AX07_HAS_NEON 1
+#define AXIOM_HAS_NEON 1
 #else
-#define AX07_HAS_NEON 0
+#define AXIOM_HAS_NEON 0
 #endif
 
-#if !defined(AX07_FORCE_SCALAR) && !AX07_HAS_NEON && defined(__AVX2__)
+#if !defined(AXIOM_FORCE_SCALAR) && !AXIOM_HAS_NEON && defined(__AVX2__)
 #include <immintrin.h>
-#define AX07_HAS_AVX2 1
+#define AXIOM_HAS_AVX2 1
 #else
-#define AX07_HAS_AVX2 0
+#define AXIOM_HAS_AVX2 0
 #endif
 
-#if AX07_HAS_AVX2
+#if AXIOM_HAS_AVX2
 /* Exact IEEE-754 int64 <-> double conversions for |q| < 2^52 using AVX2 magic 2^52+2^51 trick!
  * Bit-identical to scalar (double)q and (int64_t)rint(x) for every |q| < 2^51! */
-static inline __m256d ax07_avx2_i64_to_f64_51(__m256i q) {
+static inline __m256d axiom_avx2_i64_to_f64_51(__m256i q) {
     /* For |q| < 2^51: add 2^52 + 2^51 (0x4338000000000000) to biased integer bits, then subtract! */
     const __m256i magic_i = _mm256_set1_epi64x(0x4338000000000000LL);
     const __m256d magic_d = _mm256_castsi256_pd(magic_i);
     return _mm256_sub_pd(_mm256_castsi256_pd(_mm256_add_epi64(q, magic_i)), magic_d);
 }
-static inline __m256i ax07_avx2_f64_to_i64_51(__m256d x) {
+static inline __m256i axiom_avx2_f64_to_i64_51(__m256d x) {
     const __m256d magic_d = _mm256_set1_pd(6755399441055744.0); /* 2^52 + 2^51 */
     const __m256i magic_i = _mm256_set1_epi64x(0x4338000000000000LL);
     __m256d r = _mm256_round_pd(x, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
@@ -48,7 +48,7 @@ static inline __m256i ax07_avx2_f64_to_i64_51(__m256d x) {
 
 static inline void simd_zigzag_u64(const uint64_t *src, uint64_t *dst, size_t n) {
     size_t i = 0;
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
     for (; i + 4 <= n; i += 4) {
         uint64x2_t a = vld1q_u64(src + i);
         uint64x2_t b = vld1q_u64(src + i + 2);
@@ -57,7 +57,7 @@ static inline void simd_zigzag_u64(const uint64_t *src, uint64_t *dst, size_t n)
         vst1q_u64(dst + i,     veorq_u64(vshlq_n_u64(a, 1), ma));
         vst1q_u64(dst + i + 2, veorq_u64(vshlq_n_u64(b, 1), mb));
     }
-#elif AX07_HAS_AVX2
+#elif AXIOM_HAS_AVX2
     const __m256i zero = _mm256_setzero_si256();
     for (; i + 4 <= n; i += 4) {
         __m256i v = _mm256_loadu_si256((const __m256i *)(src + i));
@@ -71,7 +71,7 @@ static inline void simd_zigzag_u64(const uint64_t *src, uint64_t *dst, size_t n)
 
 static inline void simd_unzigzag_u64(const uint64_t *src, uint64_t *dst, size_t n) {
     size_t i = 0;
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
     uint64x2_t ones = vdupq_n_u64(1ULL);
     for (; i + 4 <= n; i += 4) {
         uint64x2_t a = vld1q_u64(src + i);
@@ -81,7 +81,7 @@ static inline void simd_unzigzag_u64(const uint64_t *src, uint64_t *dst, size_t 
         vst1q_u64(dst + i,     veorq_u64(vshrq_n_u64(a, 1), ma));
         vst1q_u64(dst + i + 2, veorq_u64(vshrq_n_u64(b, 1), mb));
     }
-#elif AX07_HAS_AVX2
+#elif AXIOM_HAS_AVX2
     const __m256i zero = _mm256_setzero_si256();
     const __m256i ones = _mm256_set1_epi64x(1);
     for (; i + 4 <= n; i += 4) {
@@ -96,12 +96,12 @@ static inline void simd_unzigzag_u64(const uint64_t *src, uint64_t *dst, size_t 
 
 static inline void simd_row_sub_u64(uint64_t *cur, const uint64_t *prv, size_t w) {
     size_t j = 0;
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
     for (; j + 4 <= w; j += 4) {
         vst1q_u64(cur + j,     vsubq_u64(vld1q_u64(cur + j),     vld1q_u64(prv + j)));
         vst1q_u64(cur + j + 2, vsubq_u64(vld1q_u64(cur + j + 2), vld1q_u64(prv + j + 2)));
     }
-#elif AX07_HAS_AVX2
+#elif AXIOM_HAS_AVX2
     for (; j + 4 <= w; j += 4) {
         __m256i a = _mm256_loadu_si256((const __m256i *)(cur + j));
         __m256i b = _mm256_loadu_si256((const __m256i *)(prv + j));
@@ -113,12 +113,12 @@ static inline void simd_row_sub_u64(uint64_t *cur, const uint64_t *prv, size_t w
 
 static inline void simd_row_add_u64(uint64_t *cur, const uint64_t *prv, size_t w) {
     size_t j = 0;
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
     for (; j + 4 <= w; j += 4) {
         vst1q_u64(cur + j,     vaddq_u64(vld1q_u64(cur + j),     vld1q_u64(prv + j)));
         vst1q_u64(cur + j + 2, vaddq_u64(vld1q_u64(cur + j + 2), vld1q_u64(prv + j + 2)));
     }
-#elif AX07_HAS_AVX2
+#elif AXIOM_HAS_AVX2
     for (; j + 4 <= w; j += 4) {
         __m256i a = _mm256_loadu_si256((const __m256i *)(cur + j));
         __m256i b = _mm256_loadu_si256((const __m256i *)(prv + j));
@@ -134,7 +134,7 @@ static inline void simd_tbps_pack(const uint64_t *r, uint8_t *planes, size_t n, 
     (void)rb;
     if (wb == 1) {
         size_t i = 0;
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
         for (; i + 16 <= n; i += 16) {
             /* Load 16 uint64s (128 bytes) -> narrow down to low byte of each! */
             uint8x16_t v0 = vld1q_u8(rb + (i + 0) * 8);
@@ -163,7 +163,7 @@ static inline void simd_tbps_pack(const uint64_t *r, uint8_t *planes, size_t n, 
         uint8_t *p0 = planes;
         uint8_t *p1 = planes + n;
         size_t i = 0;
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
         for (; i + 16 <= n; i += 16) {
             uint8x16_t v0 = vld1q_u8(rb + (i + 0) * 8);
             uint8x16_t v1 = vld1q_u8(rb + (i + 2) * 8);
@@ -194,7 +194,7 @@ static inline void simd_tbps_pack(const uint64_t *r, uint8_t *planes, size_t n, 
     if (wb == 8) {
         /* 8-byte full transpose using 16-element NEON blocks (8 planes at once!) */
         size_t i = 0;
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
         for (; i + 16 <= n; i += 16) {
             uint8x16x4_t a = vld4q_u8(rb + i * 8);
             uint8x16x4_t b = vld4q_u8(rb + i * 8 + 64);
@@ -224,7 +224,7 @@ static inline void simd_tbps_pack(const uint64_t *r, uint8_t *planes, size_t n, 
 static inline void simd_tbps_unpack(const uint8_t *planes, uint64_t *r, size_t n, int wb) {
     if (wb == 1) {
         size_t i = 0;
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
         uint8x16_t zero = vdupq_n_u8(0);
         for (; i + 16 <= n; i += 16) {
             uint8x16_t b = vld1q_u8(planes + i);
@@ -252,7 +252,7 @@ static inline void simd_tbps_unpack(const uint8_t *planes, uint64_t *r, size_t n
         const uint8_t *p0 = planes;
         const uint8_t *p1 = planes + n;
         size_t i = 0;
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
         uint16x8_t z16 = vdupq_n_u16(0);
         uint32x4_t z32 = vdupq_n_u32(0);
         for (; i + 16 <= n; i += 16) {
@@ -281,7 +281,7 @@ static inline void simd_tbps_unpack(const uint8_t *planes, uint64_t *r, size_t n
         uint8_t *rb = (uint8_t *)r;
         (void)rb;
         size_t i = 0;
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
         for (; i + 16 <= n; i += 16) {
             uint8x16x4_t lo, hi;
             for (int k = 0; k < 4; k++) {
@@ -320,7 +320,7 @@ static inline size_t simd_integerize_zero_anchor(const double *x, size_t n,
     size_t n_exc = 0;
     size_t i = 0;
 
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
     float64x2_t v_inv = vdupq_n_f64(inv_step);
     float64x2_t v_fwd = vdupq_n_f64(fwd_step);
     float64x2_t v_lim = vdupq_n_f64(4503599627370496.0); /* 2^52 */
@@ -365,7 +365,7 @@ static inline size_t simd_integerize_zero_anchor(const double *x, size_t n,
             recon_out[i + k] = ur;
         }
     }
-#elif AX07_HAS_AVX2
+#elif AXIOM_HAS_AVX2
     const __m256d v_inv = _mm256_set1_pd(inv_step);
     const __m256d v_fwd = _mm256_set1_pd(fwd_step);
     const __m256d v_lim = _mm256_set1_pd(2251799813685248.0); /* 2^51 for exact AVX2 magic cvt */
@@ -375,8 +375,8 @@ static inline size_t simd_integerize_zero_anchor(const double *x, size_t n,
         __m256d vqf = _mm256_round_pd(_mm256_mul_pd(vx, v_inv),
                                       _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
         __m256d in_rng = _mm256_cmp_pd(_mm256_and_pd(vqf, v_absm), v_lim, _CMP_LT_OQ);
-        __m256i vqi = ax07_avx2_f64_to_i64_51(vqf);
-        __m256d vqfd = ax07_avx2_i64_to_f64_51(vqi);
+        __m256i vqi = axiom_avx2_f64_to_i64_51(vqf);
+        __m256d vqfd = axiom_avx2_i64_to_f64_51(vqi);
         __m256d vrec = is_dec ? _mm256_div_pd(vqfd, v_fwd) : _mm256_mul_pd(vqfd, v_fwd);
         __m256i eq = _mm256_cmpeq_epi64(_mm256_castpd_si256(vrec), _mm256_castpd_si256(vx));
         int mask = _mm256_movemask_pd(_mm256_and_pd(in_rng, _mm256_castsi256_pd(eq)));
@@ -446,7 +446,7 @@ static inline void simd_reconstruct_zero_anchor(const int64_t *q, double *x, siz
     double fwd_step = (kind == LAT_DEC) ? pow10_pos((int)exp) : pow2_signed(-(int)exp);
     int is_dec = (kind == LAT_DEC);
     size_t i = 0;
-#if AX07_HAS_NEON
+#if AXIOM_HAS_NEON
     float64x2_t v_fwd = vdupq_n_f64(fwd_step);
     for (; i + 4 <= n; i += 4) {
         float64x2_t q0 = vcvtq_f64_s64(vld1q_s64(q + i));
@@ -459,7 +459,7 @@ static inline void simd_reconstruct_zero_anchor(const int64_t *q, double *x, siz
             vst1q_f64(x + i + 2, vmulq_f64(q1, v_fwd));
         }
     }
-#elif AX07_HAS_AVX2
+#elif AXIOM_HAS_AVX2
     const __m256d v_fwd = _mm256_set1_pd(fwd_step);
     const __m256i v_lim = _mm256_set1_epi64x(2251799813685247LL); /* 2^51 - 1 */
     const __m256i v_neg_lim = _mm256_set1_epi64x(-2251799813685247LL);
@@ -468,7 +468,7 @@ static inline void simd_reconstruct_zero_anchor(const int64_t *q, double *x, siz
         __m256i hi = _mm256_cmpgt_epi64(qi, v_lim);
         __m256i lo = _mm256_cmpgt_epi64(v_neg_lim, qi);
         if (_mm256_testz_si256(_mm256_or_si256(hi, lo), _mm256_set1_epi64x(-1LL))) {
-            __m256d qd = ax07_avx2_i64_to_f64_51(qi);
+            __m256d qd = axiom_avx2_i64_to_f64_51(qi);
             __m256d res = is_dec ? _mm256_div_pd(qd, v_fwd) : _mm256_mul_pd(qd, v_fwd);
             _mm256_storeu_pd(x + i, res);
         } else {
@@ -483,4 +483,4 @@ static inline void simd_reconstruct_zero_anchor(const int64_t *q, double *x, siz
     }
 }
 
-#endif /* AX07_SIMD_H */
+#endif /* AXIOM_SIMD_H */

@@ -1,14 +1,14 @@
 /*
- * ax07_nd.h -- Universal N-D (1-D..8-D), Multi-Dtype (f64/f32/i64/u64/i32/u32/
- *              i16/u16/i8/u8), and Bit-Exact NaN/Inf Engine for AX07.
+ * axiom_nd.h -- Universal N-D (1-D..8-D), Multi-Dtype (f64/f32/i64/u64/i32/u32/
+ *              i16/u16/i8/u8), and Bit-Exact NaN/Inf Engine for Axiom.
  *
- * Included at the end of ax07_core.c so it shares all SIMD, rANS, Zstd,
+ * Included at the end of axiom_core.c so it shares all SIMD, rANS, Zstd,
  * 15-predictor integer manifold, and core 2-D float64 pipelines directly.
  */
-#ifndef AX07_ND_H
-#define AX07_ND_H
+#ifndef AXIOM_ND_H
+#define AXIOM_ND_H
 
-#include "ax07_pred3d.h"
+#include "axiom_pred3d.h"
 
 #define ND_MODE_F64_CORE   0
 #define ND_MODE_INT_NATIVE 1
@@ -23,14 +23,14 @@
 /* ---- Shape validation & 2-D folding helpers ---- */
 static int nd_validate_shape(uint8_t dtype, uint8_t ndim, const uint32_t *dims,
                              uint32_t *out_total) {
-    if (dtype > AX07_DTYPE_MAX || ndim == 0 || ndim > AX07_MAX_NDIM || !dims) return -1;
+    if (dtype > AXIOM_DTYPE_MAX || ndim == 0 || ndim > AXIOM_MAX_NDIM || !dims) return -1;
     uint64_t prod = 1;
     for (uint8_t k = 0; k < ndim; k++) {
         if (dims[k] == 0) return -1;
-        if (prod > AX07_MAX_ELEMS / (uint64_t)dims[k]) return -1;
+        if (prod > AXIOM_MAX_ELEMS / (uint64_t)dims[k]) return -1;
         prod *= (uint64_t)dims[k];
     }
-    if (prod == 0 || prod > AX07_MAX_ELEMS) return -1;
+    if (prod == 0 || prod > AXIOM_MAX_ELEMS) return -1;
     *out_total = (uint32_t)prod;
     return 0;
 }
@@ -468,15 +468,15 @@ static void apply_nonfin_overlay(void *dst, size_t n, size_t esz, const NonFinSt
 /* ---- Native Integer 2-D Block Encoder / Decoder (shared with F32 ordered_u32!) ---- */
 static void load_int_to_i64(const void *src, uint8_t dtype, size_t n, int64_t *q) {
     switch (dtype) {
-        case AX07_DTYPE_I64: memcpy(q, src, n * 8); break;
-        case AX07_DTYPE_U64: memcpy(q, src, n * 8); break;
-        case AX07_DTYPE_I32: { const int32_t *s = (const int32_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
-        case AX07_DTYPE_U32: { const uint32_t *s = (const uint32_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
-        case AX07_DTYPE_I16: { const int16_t *s = (const int16_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
-        case AX07_DTYPE_U16: { const uint16_t *s = (const uint16_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
-        case AX07_DTYPE_I8:  { const int8_t *s = (const int8_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
-        case AX07_DTYPE_U8:  { const uint8_t *s = (const uint8_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
-        case AX07_DTYPE_F32: {
+        case AXIOM_DTYPE_I64: memcpy(q, src, n * 8); break;
+        case AXIOM_DTYPE_U64: memcpy(q, src, n * 8); break;
+        case AXIOM_DTYPE_I32: { const int32_t *s = (const int32_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
+        case AXIOM_DTYPE_U32: { const uint32_t *s = (const uint32_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
+        case AXIOM_DTYPE_I16: { const int16_t *s = (const int16_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
+        case AXIOM_DTYPE_U16: { const uint16_t *s = (const uint16_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
+        case AXIOM_DTYPE_I8:  { const int8_t *s = (const int8_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
+        case AXIOM_DTYPE_U8:  { const uint8_t *s = (const uint8_t *)src; for (size_t i = 0; i < n; i++) q[i] = (int64_t)s[i]; break; }
+        case AXIOM_DTYPE_F32: {
             const float *s = (const float *)src;
             for (size_t i = 0; i < n; i++) q[i] = (int64_t)(uint64_t)ordered_u32(f32_to_u32(s[i]));
             break;
@@ -487,15 +487,15 @@ static void load_int_to_i64(const void *src, uint8_t dtype, size_t n, int64_t *q
 
 static void store_i64_to_int(const int64_t *q, uint8_t dtype, size_t n, void *dst) {
     switch (dtype) {
-        case AX07_DTYPE_I64: memcpy(dst, q, n * 8); break;
-        case AX07_DTYPE_U64: memcpy(dst, q, n * 8); break;
-        case AX07_DTYPE_I32: { int32_t *d = (int32_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (int32_t)q[i]; break; }
-        case AX07_DTYPE_U32: { uint32_t *d = (uint32_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (uint32_t)q[i]; break; }
-        case AX07_DTYPE_I16: { int16_t *d = (int16_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (int16_t)q[i]; break; }
-        case AX07_DTYPE_U16: { uint16_t *d = (uint16_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (uint16_t)q[i]; break; }
-        case AX07_DTYPE_I8:  { int8_t *d = (int8_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (int8_t)q[i]; break; }
-        case AX07_DTYPE_U8:  { uint8_t *d = (uint8_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (uint8_t)q[i]; break; }
-        case AX07_DTYPE_F32: {
+        case AXIOM_DTYPE_I64: memcpy(dst, q, n * 8); break;
+        case AXIOM_DTYPE_U64: memcpy(dst, q, n * 8); break;
+        case AXIOM_DTYPE_I32: { int32_t *d = (int32_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (int32_t)q[i]; break; }
+        case AXIOM_DTYPE_U32: { uint32_t *d = (uint32_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (uint32_t)q[i]; break; }
+        case AXIOM_DTYPE_I16: { int16_t *d = (int16_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (int16_t)q[i]; break; }
+        case AXIOM_DTYPE_U16: { uint16_t *d = (uint16_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (uint16_t)q[i]; break; }
+        case AXIOM_DTYPE_I8:  { int8_t *d = (int8_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (int8_t)q[i]; break; }
+        case AXIOM_DTYPE_U8:  { uint8_t *d = (uint8_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (uint8_t)q[i]; break; }
+        case AXIOM_DTYPE_F32: {
             float *d = (float *)dst;
             for (size_t i = 0; i < n; i++) d[i] = u32_to_f32(unordered_u32((uint32_t)(uint64_t)q[i]));
             break;
@@ -518,7 +518,7 @@ static int nd_encode_i64_block_core(AxBuf *out, const int64_t *q, const void *ra
     uint32_t rows = d0;
     uint32_t cols = (d2 > 0) ? (d1 * d2) : d1;
     size_t n = (size_t)rows * (size_t)cols;
-    size_t esz = ax07_dtype_size(dtype);
+    size_t esz = axiom_dtype_size(dtype);
     int has_3d = (d2 >= 2 && d1 >= 2 && d0 >= 2);
 
     AxBuf best = {NULL, 0, 0};
@@ -542,7 +542,7 @@ static int nd_encode_i64_block_core(AxBuf *out, const int64_t *q, const void *ra
                 buf_push_varint(&qbuf, M);
                 int qrc = encode_qdiv_rem(&qbuf, r_zz, n, mode);
                 if (qrc == 0) {
-                    qrc = nd_encode_i64_block_core(&qbuf, kq, NULL, AX07_DTYPE_I64,
+                    qrc = nd_encode_i64_block_core(&qbuf, kq, NULL, AXIOM_DTYPE_I64,
                                                    d0, d1, d2, mode, 0);
                 }
                 if (qrc == 0) {
@@ -554,8 +554,8 @@ static int nd_encode_i64_block_core(AxBuf *out, const int64_t *q, const void *ra
             free(kq);
             free(r_zz);
             /* In FAST or BALANCED mode, commit immediately when quasi-divisor crushed it! */
-            if (best.data && (AX07_IS_FAST(mode) ||
-                              (mode == AX07_MODE_BALANCED && best.len * 10 < n * esz * 45 / 10))) {
+            if (best.data && (AXIOM_IS_FAST(mode) ||
+                              (mode == AXIOM_MODE_BALANCED && best.len * 10 < n * esz * 45 / 10))) {
                 int rc = buf_push(out, best.data, best.len);
                 buf_free(&best);
                 return rc;
@@ -569,10 +569,10 @@ static int nd_encode_i64_block_core(AxBuf *out, const int64_t *q, const void *ra
 
     /* 2. Rank 2-D predictors and (when has_3d) 3-D spatiotemporal predictors */
     int16_t la = 0, lb = 1024, lc = 0;
-    if (rows >= 2 && cols >= 2 && !AX07_IS_FAST(mode)) {
+    if (rows >= 2 && cols >= 2 && !AXIOM_IS_FAST(mode)) {
         fit_lift2d(q, rows, cols, &la, &lb, &lc);
     }
-    int top2 = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 2 : 3);
+    int top2 = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 2 : 3);
     int cand2[4];
     int n2 = rank_int_predictors(q, rows, cols, la, lb, lc, cand2, top2);
 
@@ -582,13 +582,13 @@ static int nd_encode_i64_block_core(AxBuf *out, const int64_t *q, const void *ra
     uint64_t score3 = ~0ULL;
     if (has_3d) {
         fit_lift3d(q, d0, d1, d2, mode, &lp3);
-        int top3 = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 2 : 3);
+        int top3 = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 2 : 3);
         n3 = rank_pred3d(q, d0, d1, d2, &lp3, cand3, top3, &score3);
     }
 
     /* In FAST mode with 3-D, compare analytical bit-score of best 2-D vs best 3-D */
     int try_2d = 1, try_3d = (n3 > 0);
-    if (AX07_IS_FAST(mode) && n2 > 0 && n3 > 0) {
+    if (AXIOM_IS_FAST(mode) && n2 > 0 && n3 > 0) {
         size_t st = (rows > 128) ? 128 : rows;
         size_t sw = (cols > 256) ? 256 : cols;
         if (st * sw > 32768) st = 32768 / sw;
@@ -680,8 +680,8 @@ static int nd_encode_i64_block_core(AxBuf *out, const int64_t *q, const void *ra
 
     /* Raw byte-shuffle fallback if predictive residuals didn't compress well */
     size_t raw_bytes = n * esz;
-    if (raw_src && (!best.data || best.len * 10 > raw_bytes * 7 || mode == AX07_MODE_MAX)) {
-        int zlvl = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 3 : 9);
+    if (raw_src && (!best.data || best.len * 10 > raw_bytes * 7 || mode == AXIOM_MODE_MAX)) {
+        int zlvl = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 3 : 9);
         AxBuf rtmp;
         buf_init(&rtmp, raw_bytes / 2 + 64);
         buf_push_u8(&rtmp, 255);
@@ -713,13 +713,13 @@ static inline uint32_t unzigzag_u32(uint32_t z) {
 
 static void load_to_u32(const void *src, uint8_t dtype, size_t n, uint32_t *u) {
     switch (dtype) {
-        case AX07_DTYPE_I32: memcpy(u, src, n * 4); break;
-        case AX07_DTYPE_U32: memcpy(u, src, n * 4); break;
-        case AX07_DTYPE_I16: { const int16_t *s = (const int16_t *)src; for (size_t i = 0; i < n; i++) u[i] = (uint32_t)(int32_t)s[i]; break; }
-        case AX07_DTYPE_U16: { const uint16_t *s = (const uint16_t *)src; for (size_t i = 0; i < n; i++) u[i] = (uint32_t)s[i]; break; }
-        case AX07_DTYPE_I8:  { const int8_t *s = (const int8_t *)src; for (size_t i = 0; i < n; i++) u[i] = (uint32_t)(int32_t)s[i]; break; }
-        case AX07_DTYPE_U8:  { const uint8_t *s = (const uint8_t *)src; for (size_t i = 0; i < n; i++) u[i] = (uint32_t)s[i]; break; }
-        case AX07_DTYPE_F32: {
+        case AXIOM_DTYPE_I32: memcpy(u, src, n * 4); break;
+        case AXIOM_DTYPE_U32: memcpy(u, src, n * 4); break;
+        case AXIOM_DTYPE_I16: { const int16_t *s = (const int16_t *)src; for (size_t i = 0; i < n; i++) u[i] = (uint32_t)(int32_t)s[i]; break; }
+        case AXIOM_DTYPE_U16: { const uint16_t *s = (const uint16_t *)src; for (size_t i = 0; i < n; i++) u[i] = (uint32_t)s[i]; break; }
+        case AXIOM_DTYPE_I8:  { const int8_t *s = (const int8_t *)src; for (size_t i = 0; i < n; i++) u[i] = (uint32_t)(int32_t)s[i]; break; }
+        case AXIOM_DTYPE_U8:  { const uint8_t *s = (const uint8_t *)src; for (size_t i = 0; i < n; i++) u[i] = (uint32_t)s[i]; break; }
+        case AXIOM_DTYPE_F32: {
             const uint32_t *s = (const uint32_t *)src;
             for (size_t i = 0; i < n; i++) u[i] = ordered_u32(s[i]);
             break;
@@ -730,13 +730,13 @@ static void load_to_u32(const void *src, uint8_t dtype, size_t n, uint32_t *u) {
 
 static void store_from_u32(const uint32_t *u, uint8_t dtype, size_t n, void *dst) {
     switch (dtype) {
-        case AX07_DTYPE_I32: memcpy(dst, u, n * 4); break;
-        case AX07_DTYPE_U32: memcpy(dst, u, n * 4); break;
-        case AX07_DTYPE_I16: { int16_t *d = (int16_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (int16_t)u[i]; break; }
-        case AX07_DTYPE_U16: { uint16_t *d = (uint16_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (uint16_t)u[i]; break; }
-        case AX07_DTYPE_I8:  { int8_t *d = (int8_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (int8_t)u[i]; break; }
-        case AX07_DTYPE_U8:  { uint8_t *d = (uint8_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (uint8_t)u[i]; break; }
-        case AX07_DTYPE_F32: {
+        case AXIOM_DTYPE_I32: memcpy(dst, u, n * 4); break;
+        case AXIOM_DTYPE_U32: memcpy(dst, u, n * 4); break;
+        case AXIOM_DTYPE_I16: { int16_t *d = (int16_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (int16_t)u[i]; break; }
+        case AXIOM_DTYPE_U16: { uint16_t *d = (uint16_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (uint16_t)u[i]; break; }
+        case AXIOM_DTYPE_I8:  { int8_t *d = (int8_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (int8_t)u[i]; break; }
+        case AXIOM_DTYPE_U8:  { uint8_t *d = (uint8_t *)dst; for (size_t i = 0; i < n; i++) d[i] = (uint8_t)u[i]; break; }
+        case AXIOM_DTYPE_F32: {
             uint32_t *d = (uint32_t *)dst;
             for (size_t i = 0; i < n; i++) d[i] = unordered_u32(u[i]);
             break;
@@ -920,13 +920,13 @@ static int nd_encode_u32_ultra_block(AxBuf *out, const void *raw_src, uint8_t dt
     free(u);
 
     AxBuf tmp;
-    buf_init(&tmp, n * ax07_dtype_size(dtype) + 64);
+    buf_init(&tmp, n * axiom_dtype_size(dtype) + 64);
     buf_push_u8(&tmp, (uint8_t)(40 + best_p));
     int rc = encode_simd_bp_u32(&tmp, res, n);
     free(res);
 
     /* Guard against expansion on pure random bytes */
-    size_t raw_bytes = n * ax07_dtype_size(dtype);
+    size_t raw_bytes = n * axiom_dtype_size(dtype);
     if (rc == 0 && tmp.len >= raw_bytes + 2) {
         buf_free(&tmp);
         buf_push_u8(out, 255);
@@ -941,7 +941,7 @@ static int nd_encode_u32_ultra_block(AxBuf *out, const void *raw_src, uint8_t dt
 static int nd_encode_i64_block(AxBuf *out, const void *raw_src, uint8_t dtype,
                                uint32_t d0, uint32_t d1, uint32_t d2, int mode) {
     /* Native 32-bit direct SIMD-BP128 fast path for ULTRA mode (ZERO int64 widening!) */
-    if (mode == AX07_MODE_ULTRA && dtype != AX07_DTYPE_I64 && dtype != AX07_DTYPE_U64) {
+    if (mode == AXIOM_MODE_ULTRA && dtype != AXIOM_DTYPE_I64 && dtype != AXIOM_DTYPE_U64) {
         return nd_encode_u32_ultra_block(out, raw_src, dtype, d0, d1, d2);
     }
     size_t n = (size_t)d0 * (size_t)((d2 > 0) ? (d1 * d2) : d1);
@@ -960,7 +960,7 @@ static int nd_decode_i64_block_core(int64_t *q, void *raw_dst, uint8_t dtype,
     uint32_t rows = d0;
     uint32_t cols = (d2 > 0) ? (d1 * d2) : d1;
     size_t n = (size_t)rows * (size_t)cols;
-    size_t esz = ax07_dtype_size(dtype);
+    size_t esz = axiom_dtype_size(dtype);
     uint8_t tag = src[0];
     size_t pos = 1;
 
@@ -982,11 +982,11 @@ static int nd_decode_i64_block_core(int64_t *q, void *raw_dst, uint8_t dtype,
         int rc = decode_qdiv_rem(r_zz, n, src + pos, slen - pos, &rcons);
         if (rc == 0) {
             pos += rcons;
-            rc = nd_decode_i64_block_core(kq, NULL, AX07_DTYPE_I64, d0, d1, d2,
+            rc = nd_decode_i64_block_core(kq, NULL, AXIOM_DTYPE_I64, d0, d1, d2,
                                           src + pos, slen - pos, depth + 1);
         }
         if (rc == 0) {
-            if (M <= 0xFFFFFFFFULL && dtype != AX07_DTYPE_I64 && dtype != AX07_DTYPE_U64) {
+            if (M <= 0xFFFFFFFFULL && dtype != AXIOM_DTYPE_I64 && dtype != AXIOM_DTYPE_U64) {
                 int64_t m64 = (int64_t)M;
                 for (size_t i = 0; i < n; i++) {
                     q[i] = m64 * kq[i] + (int64_t)unzigzag_u64(r_zz[i]);
@@ -1071,7 +1071,7 @@ static int nd_decode_i64_block(void *dst, uint8_t dtype,
     uint8_t tag = src[0];
     /* Native 32-bit direct SIMD-BP128 decode (ZERO int64 allocation!) */
     if (tag >= 40 && tag <= 44) {
-        if (dtype == AX07_DTYPE_I64 || dtype == AX07_DTYPE_U64) return -1;
+        if (dtype == AXIOM_DTYPE_I64 || dtype == AXIOM_DTYPE_U64) return -1;
         int p = (int)(tag - 40);
         if (p == 4 && (d2 < 2 || d1 < 2 || d0 < 2)) return -1;
         size_t n = (size_t)d0 * (size_t)((d2 > 0) ? (d1 * d2) : d1);
@@ -1151,7 +1151,7 @@ static int nd_encode_i64_mt(AxBuf *out, const void *raw_src, uint8_t dtype,
     uint32_t rows = d0;
     uint32_t cols = (d2 > 0) ? (d1 * d2) : d1;
     size_t n = (size_t)rows * (size_t)cols;
-    size_t esz = ax07_dtype_size(dtype);
+    size_t esz = axiom_dtype_size(dtype);
     size_t raw_bytes = n * esz;
     init_nlog2n();
     init_qoct_tables();
@@ -1191,7 +1191,7 @@ static int nd_encode_i64_mt(AxBuf *out, const void *raw_src, uint8_t dtype,
         cur += dr;
     }
 
-    ax07_pool_run(nchunks, nthreads, nd_enc_task_fn, tasks);
+    axiom_pool_run(nchunks, nthreads, nd_enc_task_fn, tasks);
 
     int err = 0;
     for (uint32_t c = 0; c < nchunks; c++) if (tasks[c].rc != 0) err = -1;
@@ -1237,7 +1237,7 @@ static int nd_decode_i64_mt(void *dst, uint8_t dtype, uint8_t ndim, const uint32
     nd_get_3d_dims(ndim, dims, total, view_axis, &d0, &d1, &d2);
     uint32_t rows = d0;
     uint32_t cols = (d2 > 0) ? (d1 * d2) : d1;
-    size_t esz = ax07_dtype_size(dtype);
+    size_t esz = axiom_dtype_size(dtype);
 
     NdChunkTask tasks[64];
     uint32_t sum_r = 0;
@@ -1272,7 +1272,7 @@ static int nd_decode_i64_mt(void *dst, uint8_t dtype, uint8_t ndim, const uint32
         return 0;
     }
 
-    ax07_pool_run((uint32_t)nchunks, nthreads, nd_dec_task_fn, tasks);
+    axiom_pool_run((uint32_t)nchunks, nthreads, nd_dec_task_fn, tasks);
     for (uint16_t c = 0; c < nchunks; c++) if (tasks[c].rc != 0) return -1;
     return 0;
 }
@@ -1299,18 +1299,18 @@ static int f32_looks_decimal(const float *x, size_t n) {
 /* ---- Wrap PIPE_ND outer container ---- */
 static int wrap_nd_archive(AxBuf *dst, uint32_t total_elems, uint8_t dtype, uint8_t ndim,
                            const uint8_t *payload, size_t plen, uint64_t data_hash) {
-    uint8_t hdr[AX07_HEADER_SIZE];
-    hdr[0] = AX07_MAGIC_0;
-    hdr[1] = AX07_MAGIC_1;
-    hdr[2] = AX07_MAGIC_2;
-    hdr[3] = AX07_MAGIC_3;
-    hdr[4] = AX07_VERSION;
+    uint8_t hdr[AXIOM_HEADER_SIZE];
+    hdr[0] = AXIOM_MAGIC_0;
+    hdr[1] = AXIOM_MAGIC_1;
+    hdr[2] = AXIOM_MAGIC_2;
+    hdr[3] = AXIOM_MAGIC_3;
+    hdr[4] = AXIOM_VERSION;
     hdr[5] = PIPE_ND;
     put_u32(hdr + 6, total_elems);
     put_u32(hdr + 10, 1U);
     hdr[14] = dtype;
     hdr[15] = ndim;
-    if (buf_push(dst, hdr, AX07_HEADER_SIZE) != 0) return -1;
+    if (buf_push(dst, hdr, AXIOM_HEADER_SIZE) != 0) return -1;
     if (buf_push(dst, payload, plen) != 0) return -1;
     if (buf_push_u64(dst, data_hash) != 0) return -1;
     return 0;
@@ -1319,44 +1319,44 @@ static int wrap_nd_archive(AxBuf *dst, uint32_t total_elems, uint8_t dtype, uint
 /* =========================================================================
  * PUBLIC UNIVERSAL N-D / MULTI-DTYPE / NaN-INF API
  * ========================================================================= */
-int ax07_encode_nd(const void *data, uint8_t dtype, uint8_t ndim, const uint32_t *dims,
+int axiom_encode_nd(const void *data, uint8_t dtype, uint8_t ndim, const uint32_t *dims,
                    int mode, int nthreads,
                    uint8_t **out_buf, size_t *out_len, int *out_pipe) {
     uint32_t total = 0;
     if (!data || !out_buf || !out_len) return -1;
     if (nd_validate_shape(dtype, ndim, dims, &total) != 0) return -1;
-    if (mode < AX07_MODE_FAST || mode > AX07_MODE_ULTRA) return -1;
+    if (mode < AXIOM_MODE_FAST || mode > AXIOM_MODE_ULTRA) return -1;
 
-    size_t esz = ax07_dtype_size(dtype);
+    size_t esz = axiom_dtype_size(dtype);
     size_t raw_bytes = (size_t)total * esz;
 
-    /* Zero-overhead fast path: finite 2-D float64 uses core AX07 directly! */
-    if (dtype == AX07_DTYPE_F64 && ndim == 2) {
+    /* Zero-overhead fast path: finite 2-D float64 uses core Axiom directly! */
+    if (dtype == AXIOM_DTYPE_F64 && ndim == 2) {
         const double *xd = (const double *)data;
         int has_nf = 0;
         for (size_t i = 0; i < (size_t)total; i++) {
             if (is_nonfin_u64(f64_to_u64(xd[i]))) { has_nf = 1; break; }
         }
         if (!has_nf) {
-            return ax07_encode_mt(xd, dims[0], dims[1], mode, nthreads,
+            return axiom_encode_mt(xd, dims[0], dims[1], mode, nthreads,
                                   out_buf, out_len, out_pipe);
         }
     }
 
-    uint64_t data_hash = ax07_xxh64((const uint8_t *)data, raw_bytes, 0xA707C0DEULL);
-    int zlvl = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 3 : 9);
+    uint64_t data_hash = axiom_xxh64((const uint8_t *)data, raw_bytes, 0xA707C0DEULL);
+    int zlvl = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 3 : 9);
 
     AxBuf pay;
     buf_init(&pay, raw_bytes / 4 + 128);
     for (uint8_t k = 0; k < ndim; k++) buf_push_u32(&pay, dims[k]);
 
     int rc = 0;
-    if (dtype >= AX07_DTYPE_I64 && dtype <= AX07_DTYPE_U8) {
+    if (dtype >= AXIOM_DTYPE_I64 && dtype <= AXIOM_DTYPE_U8) {
         /* Native integer pipeline (with 2-D, 3-D spatiotemporal, and quasi-divisor!) */
         buf_push_u8(&pay, ND_MODE_INT_NATIVE);
         uint8_t view_axis = (ndim >= 3 && dims[0] <= 4 && (total / dims[ndim - 1]) >= 16) ? 1 : 0;
         rc = nd_encode_i64_mt(&pay, data, dtype, ndim, dims, total, view_axis, mode, nthreads);
-    } else if (dtype == AX07_DTYPE_F32) {
+    } else if (dtype == AXIOM_DTYPE_F32) {
         /* Native float32 pipeline */
         buf_push_u8(&pay, ND_MODE_F32_NATIVE);
         uint8_t view_axis = (ndim >= 3 && dims[0] <= 4 && (total / dims[ndim - 1]) >= 16) ? 1 : 0;
@@ -1373,19 +1373,19 @@ int ax07_encode_nd(const void *data, uint8_t dtype, uint8_t ndim, const uint32_t
             AxBuf c0;
             buf_init(&c0, raw_bytes / 4 + 128);
             buf_push_u8(&c0, 0); /* f32_sub = 0: native ordered_u32 */
-            int rc0 = nd_encode_i64_mt(&c0, src_f, AX07_DTYPE_F32, ndim, dims, total, view_axis, mode, nthreads);
+            int rc0 = nd_encode_i64_mt(&c0, src_f, AXIOM_DTYPE_F32, ndim, dims, total, view_axis, mode, nthreads);
 
             /* Candidate 1: exact f64 lattice delegation (if decimal-quantized or MAX mode) */
             AxBuf c1 = {NULL, 0, 0};
-            if (rc0 == 0 && ((!AX07_IS_FAST(mode) && f32_looks_decimal(src_f, total)) ||
-                             (mode == AX07_MODE_MAX && total <= 2000000))) {
+            if (rc0 == 0 && ((!AXIOM_IS_FAST(mode) && f32_looks_decimal(src_f, total)) ||
+                             (mode == AXIOM_MODE_MAX && total <= 2000000))) {
                 double *wid = (double *)malloc((size_t)total * sizeof(double));
                 if (wid) {
                     for (size_t i = 0; i < (size_t)total; i++) wid[i] = (double)src_f[i];
                     uint8_t *ebuf = NULL;
                     size_t elen = 0;
                     int ep = 0;
-                    if (ax07_encode_mt(wid, rows, cols, mode, nthreads, &ebuf, &elen, &ep) == 0) {
+                    if (axiom_encode_mt(wid, rows, cols, mode, nthreads, &ebuf, &elen, &ep) == 0) {
                         buf_init(&c1, elen + 16);
                         buf_push_u8(&c1, 1); /* f32_sub = 1: exact f64 core */
                         buf_push_u8(&c1, view_axis);
@@ -1425,7 +1425,7 @@ int ax07_encode_nd(const void *data, uint8_t dtype, uint8_t ndim, const uint32_t
             uint8_t *ebuf = NULL;
             size_t elen = 0;
             int ep = 0;
-            rc = ax07_encode_mt(src_d, rows, cols, mode, nthreads, &ebuf, &elen, &ep);
+            rc = axiom_encode_mt(src_d, rows, cols, mode, nthreads, &ebuf, &elen, &ep);
             if (rc == 0) {
                 buf_push_varint(&pay, elen);
                 buf_push(&pay, ebuf, elen);
@@ -1438,7 +1438,7 @@ int ax07_encode_nd(const void *data, uint8_t dtype, uint8_t ndim, const uint32_t
     if (rc != 0) { buf_free(&pay); return -1; }
 
     AxBuf final_blob;
-    buf_init(&final_blob, AX07_HEADER_SIZE + pay.len + AX07_TRAILER_SIZE);
+    buf_init(&final_blob, AXIOM_HEADER_SIZE + pay.len + AXIOM_TRAILER_SIZE);
     rc = wrap_nd_archive(&final_blob, total, dtype, ndim, pay.data, pay.len, data_hash);
     buf_free(&pay);
     if (rc != 0) { buf_free(&final_blob); return -1; }
@@ -1449,19 +1449,19 @@ int ax07_encode_nd(const void *data, uint8_t dtype, uint8_t ndim, const uint32_t
     return 0;
 }
 
-int ax07_peek_nd(const uint8_t *blob, size_t blob_len,
+int axiom_peek_nd(const uint8_t *blob, size_t blob_len,
                  uint8_t *out_dtype, uint8_t *out_ndim, uint32_t *out_dims, int *out_pipe) {
-    if (!blob || blob_len < AX07_HEADER_SIZE + AX07_TRAILER_SIZE) return -1;
-    if (blob[0] != AX07_MAGIC_0 || blob[1] != AX07_MAGIC_1 ||
-        blob[2] != AX07_MAGIC_2 || blob[3] != AX07_MAGIC_3) return -1;
-    if (blob[4] != AX07_VERSION) return -1;
+    if (!blob || blob_len < AXIOM_HEADER_SIZE + AXIOM_TRAILER_SIZE) return -1;
+    if (blob[0] != AXIOM_MAGIC_0 || blob[1] != AXIOM_MAGIC_1 ||
+        blob[2] != AXIOM_MAGIC_2 || blob[3] != AXIOM_MAGIC_3) return -1;
+    if (blob[4] != AXIOM_VERSION) return -1;
 
     uint8_t pipe_id = blob[5];
     if (pipe_id != PIPE_ND) {
         uint32_t r = 0, c = 0;
         int p = -1;
-        if (ax07_peek_header(blob, blob_len, &r, &c, &p) != 0) return -1;
-        if (out_dtype) *out_dtype = AX07_DTYPE_F64;
+        if (axiom_peek_header(blob, blob_len, &r, &c, &p) != 0) return -1;
+        if (out_dtype) *out_dtype = AXIOM_DTYPE_F64;
         if (out_ndim) *out_ndim = 2;
         if (out_dims) { out_dims[0] = r; out_dims[1] = c; }
         if (out_pipe) *out_pipe = p;
@@ -1472,12 +1472,12 @@ int ax07_peek_nd(const uint8_t *blob, size_t blob_len,
     uint32_t c_res = get_u32(blob + 10);
     uint8_t dtype = blob[14];
     uint8_t ndim = blob[15];
-    if (c_res != 1U || dtype > AX07_DTYPE_MAX || ndim == 0 || ndim > AX07_MAX_NDIM) return -1;
-    size_t plen = blob_len - AX07_HEADER_SIZE - AX07_TRAILER_SIZE;
+    if (c_res != 1U || dtype > AXIOM_DTYPE_MAX || ndim == 0 || ndim > AXIOM_MAX_NDIM) return -1;
+    size_t plen = blob_len - AXIOM_HEADER_SIZE - AXIOM_TRAILER_SIZE;
     if (plen < (size_t)ndim * 4 + 1) return -1;
 
-    uint32_t dims[AX07_MAX_NDIM];
-    const uint8_t *pay = blob + AX07_HEADER_SIZE;
+    uint32_t dims[AXIOM_MAX_NDIM];
+    const uint8_t *pay = blob + AXIOM_HEADER_SIZE;
     for (uint8_t k = 0; k < ndim; k++) dims[k] = get_u32(pay + (size_t)k * 4);
     uint32_t prod = 0;
     if (nd_validate_shape(dtype, ndim, dims, &prod) != 0 || prod != total) return -1;
@@ -1489,26 +1489,26 @@ int ax07_peek_nd(const uint8_t *blob, size_t blob_len,
     return 0;
 }
 
-int ax07_decode_nd_into(const uint8_t *blob, size_t blob_len,
+int axiom_decode_nd_into(const uint8_t *blob, size_t blob_len,
                         void *dst, size_t dst_bytes, int nthreads, int *out_pipe) {
     uint8_t dtype = 0, ndim = 0;
-    uint32_t dims[AX07_MAX_NDIM];
+    uint32_t dims[AXIOM_MAX_NDIM];
     int pipe_id = -1;
-    if (ax07_peek_nd(blob, blob_len, &dtype, &ndim, dims, &pipe_id) != 0) return -1;
+    if (axiom_peek_nd(blob, blob_len, &dtype, &ndim, dims, &pipe_id) != 0) return -1;
 
     uint32_t total = 0;
     if (nd_validate_shape(dtype, ndim, dims, &total) != 0) return -1;
-    size_t esz = ax07_dtype_size(dtype);
+    size_t esz = axiom_dtype_size(dtype);
     size_t expected_bytes = (size_t)total * esz;
     if (!dst || dst_bytes != expected_bytes) return -1;
 
     if (pipe_id != PIPE_ND) {
-        return ax07_decode_into_mt(blob, blob_len, (double *)dst, (size_t)total, nthreads, out_pipe);
+        return axiom_decode_into_mt(blob, blob_len, (double *)dst, (size_t)total, nthreads, out_pipe);
     }
 
-    uint64_t stored_hash = get_u64(blob + blob_len - AX07_TRAILER_SIZE);
-    const uint8_t *pay = blob + AX07_HEADER_SIZE;
-    size_t plen = blob_len - AX07_HEADER_SIZE - AX07_TRAILER_SIZE;
+    uint64_t stored_hash = get_u64(blob + blob_len - AXIOM_TRAILER_SIZE);
+    const uint8_t *pay = blob + AXIOM_HEADER_SIZE;
+    size_t plen = blob_len - AXIOM_HEADER_SIZE - AXIOM_TRAILER_SIZE;
     size_t pos = (size_t)ndim * 4;
     if (pos >= plen) return -1;
 
@@ -1516,10 +1516,10 @@ int ax07_decode_nd_into(const uint8_t *blob, size_t blob_len,
     int rc = -1;
 
     if (nd_mode == ND_MODE_INT_NATIVE) {
-        if (dtype < AX07_DTYPE_I64 || dtype > AX07_DTYPE_U8) return -1;
+        if (dtype < AXIOM_DTYPE_I64 || dtype > AXIOM_DTYPE_U8) return -1;
         rc = nd_decode_i64_mt(dst, dtype, ndim, dims, total, pay + pos, plen - pos, nthreads);
     } else if (nd_mode == ND_MODE_F32_NATIVE) {
-        if (dtype != AX07_DTYPE_F32) return -1;
+        if (dtype != AXIOM_DTYPE_F32) return -1;
         NonFinState nf;
         size_t consumed = 0;
         rc = parse_nonfin_section(&nf, total, 4, pay + pos, plen - pos, &consumed, dst);
@@ -1532,7 +1532,7 @@ int ax07_decode_nd_into(const uint8_t *blob, size_t blob_len,
                 else {
                     uint8_t f32_sub = pay[pos++];
                     if (f32_sub == 0) {
-                        rc = nd_decode_i64_mt(dst, AX07_DTYPE_F32, ndim, dims, total,
+                        rc = nd_decode_i64_mt(dst, AXIOM_DTYPE_F32, ndim, dims, total,
                                               pay + pos, plen - pos, nthreads);
                     } else if (f32_sub == 1) {
                         if (pos >= plen) rc = -1;
@@ -1546,7 +1546,7 @@ int ax07_decode_nd_into(const uint8_t *blob, size_t blob_len,
                                 double *wid = (double *)malloc((size_t)total * sizeof(double));
                                 if (!wid) rc = -1;
                                 else {
-                                    rc = ax07_decode_into_mt(pay + pos, (size_t)elen, wid,
+                                    rc = axiom_decode_into_mt(pay + pos, (size_t)elen, wid,
                                                              total, nthreads, NULL);
                                     if (rc == 0) {
                                         float *df = (float *)dst;
@@ -1565,7 +1565,7 @@ int ax07_decode_nd_into(const uint8_t *blob, size_t blob_len,
             nonfin_state_free(&nf);
         }
     } else if (nd_mode == ND_MODE_F64_CORE) {
-        if (dtype != AX07_DTYPE_F64) return -1;
+        if (dtype != AXIOM_DTYPE_F64) return -1;
         if (pos >= plen) return -1;
         uint8_t view_axis = pay[pos++];
         if (view_axis > 1) return -1;
@@ -1581,7 +1581,7 @@ int ax07_decode_nd_into(const uint8_t *blob, size_t blob_len,
                 if (read_varint(pay, plen, &pos, &elen) != 0 || pos + elen != plen) {
                     rc = -1;
                 } else {
-                    rc = ax07_decode_into_mt(pay + pos, (size_t)elen, (double *)dst,
+                    rc = axiom_decode_into_mt(pay + pos, (size_t)elen, (double *)dst,
                                              total, nthreads, NULL);
                     if (rc == 0) apply_nonfin_overlay(dst, total, 8, &nf);
                 }
@@ -1591,11 +1591,11 @@ int ax07_decode_nd_into(const uint8_t *blob, size_t blob_len,
     }
 
     if (rc == 0) {
-        uint64_t got_hash = ax07_xxh64((const uint8_t *)dst, expected_bytes, 0xA707C0DEULL);
+        uint64_t got_hash = axiom_xxh64((const uint8_t *)dst, expected_bytes, 0xA707C0DEULL);
         if (got_hash != stored_hash) rc = -1;
     }
     if (rc == 0 && out_pipe) *out_pipe = PIPE_ND;
     return rc;
 }
 
-#endif /* AX07_ND_H */
+#endif /* AXIOM_ND_H */

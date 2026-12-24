@@ -1,6 +1,6 @@
-# AX07 Binary Archive Format Specification (Version 1.0 — Frozen)
+# Axiom Binary Archive Format Specification (Version 1.0 — Frozen)
 
-This document defines the exact wire format of **AX07 v1** archives. Any compliant decoder implementing this specification is guaranteed **bit-for-bit exact reconstruction** of IEEE-754 `binary64`/`binary32` values (including `-0.0`, subnormals, `±Inf`, and arbitrary quiet/signaling `NaN` payloads) and signed/unsigned 8..64-bit integers across 1-D through 8-D C-contiguous arrays.
+This document defines the exact wire format of **Axiom v1** archives. Any compliant decoder implementing this specification is guaranteed **bit-for-bit exact reconstruction** of IEEE-754 `binary64`/`binary32` values (including `-0.0`, subnormals, `±Inf`, and arbitrary quiet/signaling `NaN` payloads) and signed/unsigned 8..64-bit integers across 1-D through 8-D C-contiguous arrays.
 
 All multi-byte integers are **little-endian**. Unsigned LEB128 varints (`varint`) encode up to 64-bit values using 7 bits per byte (MSB=1 continues; max 10 bytes, 10th byte MUST be `<= 1`).
 
@@ -11,7 +11,7 @@ All multi-byte integers are **little-endian**. Unsigned LEB128 varints (`varint`
 1. **No Fused Multiply-Add (FMA) Contraction:** Compliant implementations MUST disable FP contraction (`#pragma STDC FP_CONTRACT OFF` and `-ffp-contract=off` / equivalent) so every IEEE-754 binary64 operation (`+`, `-`, `*`, `/`) rounds identically on x86-64, ARM64, and RISC-V.
 2. **Exact Integer Arithmetic:** All integer predictors (`IPRED_*` and `IP3D_*`) operate mod $2^{64}$ or in exact 128-bit signed arithmetic (`__int128`) with zero floating-point rounding.
 3. **Security Limits:** Decoders MUST enforce:
-   - Total elements `total_elems` in `[1, 2^28]` (`AX07_MAX_ELEMS = 268,435,456`).
+   - Total elements `total_elems` in `[1, 2^28]` (`AXIOM_MAX_ELEMS = 268,435,456`).
    - Exact length checks before every read and allocation; zero trailing bytes permitted.
    - Maximum chunk count `nchunks <= 64`, recursion depth `<= 2`.
    - End-to-end XXH64 checksum verification before returning decoded data.
@@ -23,7 +23,7 @@ All multi-byte integers are **little-endian**. Unsigned LEB128 varints (`varint`
 ```
 Offset  Size  Field
 ------  ----  -----------------------------------------------------------
-0       4     magic       = "AX07" (0x41, 0x58, 0x30, 0x37)
+0       4     magic       = "AXM1" (0x41, 0x58, 0x4D, 0x31)
 4       1     version     = 1
 5       1     pipe_id     = 0..8 (pipeline identifier)
 6       4     dim0        = rows (pipe 0..7) OR total_elems (pipe 8)
@@ -113,9 +113,9 @@ Header `meta[0] = dtype` (`0=f64, 1=f32, 2=i64, 3=u64, 4=i32, 5=u32, 6=i16, 7=u1
 Payload:
 1. `dims[0..ndim-1]:u32` (product MUST equal header `total_elems`).
 2. `nd_mode:u8`:
-   - `0` (`ND_MODE_F64_CORE`): `view_axis:u8 | nonfin_sec(8B) | [varint elen | embedded AX07 blob]`
+   - `0` (`ND_MODE_F64_CORE`): `view_axis:u8 | nonfin_sec(8B) | [varint elen | embedded Axiom blob]`
    - `1` (`ND_MODE_INT_NATIVE`): `view_mode:u8 (0/1=single, 2=chunked) | block(s)`
-   - `2` (`ND_MODE_F32_NATIVE`): `nonfin_sec(4B) | [f32_sub:u8 (0=ordered_u32 int blocks, 1=exact f64 AX07)]`
+   - `2` (`ND_MODE_F32_NATIVE`): `nonfin_sec(4B) | [f32_sub:u8 (0=ordered_u32 int blocks, 1=exact f64 Axiom)]`
 
 ### Non-Finite Overlay (`nonfin_sec`, `esz = 4` or `8`)
 - `0` (`NONFIN_NONE`): all finite.
@@ -130,4 +130,4 @@ Payload:
 ## 7. Random-Access Chunked Container (`PIPE_CHUNKED = 7`)
 
 Payload: `axis:u8 (0=row, 1=col) | nchunks:u16 (2..64) | chunk_dims[nchunks]:u32 | chunk_lens[nchunks]:u32 | chunk_blobs[0..nchunks-1]`.
-Each `chunk_blob` is a complete, independently decodable AX07 archive, enabling lock-free parallel encode/decode and $O(\text{slice})$ random-access row decoding (`ax07_decode_rows`).
+Each `chunk_blob` is a complete, independently decodable Axiom archive, enabling lock-free parallel encode/decode and $O(\text{slice})$ random-access row decoding (`axiom_decode_rows`).

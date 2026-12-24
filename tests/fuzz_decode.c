@@ -1,25 +1,25 @@
 /*
- * fuzz_decode.c -- ASAN/UBSAN Security Fuzzer for AX07 Decoders.
+ * fuzz_decode.c -- ASAN/UBSAN Security Fuzzer for Axiom Decoders.
  *
- * Tests ax07_peek_nd, ax07_decode_nd_into, ax07_decode, and ax07_decode_rows
+ * Tests axiom_peek_nd, axiom_decode_nd_into, axiom_decode, and axiom_decode_rows
  * against:
  *   1. Valid seed archives covering ALL 9 pipelines (0..8), ALL 8 residual modes
  *      (ZERO, SGRZ, SGRZ_RANS, RANS1, TBPS, TBPS_DIFF, DICT, BIN_RANS),
  *      2-D + 3-D predictors, centered quasi-divisor, NaN/Inf masks, and chunked MT
  *   2. Systematic byte-level mutations (bit-flips, byte overrides, truncations,
  *      length extensions, header field fuzzing, varint/size bombs, chunk table attacks)
- *   3. Pure random noise & crafted AX07 headers with adversarial payload bytes
+ *   3. Pure random noise & crafted Axiom headers with adversarial payload bytes
  *
  * Compile & run with ASAN + UBSAN:
  *   clang -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
  *         -std=c11 -ffp-contract=off -fno-strict-aliasing -pthread \
  *         -I/opt/homebrew/include -L/opt/homebrew/lib -Wl,-rpath,/opt/homebrew/lib \
- *         ax07_core.c fuzz_decode.c -lzstd -lm -lpthread -o /tmp/ax07_fuzz
- *   /tmp/ax07_fuzz 100000
+ *         axiom_core.c fuzz_decode.c -lzstd -lm -lpthread -o /tmp/axiom_fuzz
+ *   /tmp/axiom_fuzz 100000
  *
- * Also exposes LLVMFuzzerTestOneInput() for direct libFuzzer use (-DAX07_LIBFUZZER).
+ * Also exposes LLVMFuzzerTestOneInput() for direct libFuzzer use (-DAXIOM_LIBFUZZER).
  */
-#include "ax07_api.h"
+#include "axiom_api.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -28,16 +28,16 @@
 
 static size_t dtype_sz(uint8_t dt) {
     static const uint8_t s[10] = {8, 4, 8, 8, 4, 4, 2, 2, 1, 1};
-    return (dt <= AX07_DTYPE_U8) ? (size_t)s[dt] : 0;
+    return (dt <= AXIOM_DTYPE_U8) ? (size_t)s[dt] : 0;
 }
 
 /* Core fuzz target: MUST NEVER crash, leak, trigger UB, or OOM on ANY input! */
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     uint8_t dt = 0, ndim = 0;
-    uint32_t dims[AX07_MAX_NDIM] = {0};
+    uint32_t dims[AXIOM_MAX_NDIM] = {0};
     int pipe = -1;
 
-    if (ax07_peek_nd(data, size, &dt, &ndim, dims, &pipe) == 0) {
+    if (axiom_peek_nd(data, size, &dt, &ndim, dims, &pipe) == 0) {
         size_t esz = dtype_sz(dt);
         uint64_t total = 1;
         for (uint8_t k = 0; k < ndim; k++) total *= (uint64_t)dims[k];
@@ -46,17 +46,17 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             size_t nbytes = (size_t)(total * esz);
             void *dst = malloc(nbytes);
             if (dst) {
-                (void)ax07_decode_nd_into(data, size, dst, nbytes, 1, &pipe);
-                (void)ax07_decode_nd_into(data, size, dst, nbytes, 2, &pipe);
+                (void)axiom_decode_nd_into(data, size, dst, nbytes, 1, &pipe);
+                (void)axiom_decode_nd_into(data, size, dst, nbytes, 2, &pipe);
                 free(dst);
             }
-            if (dt == AX07_DTYPE_F64 && ndim == 2 && dims[0] > 0 && dims[1] > 0) {
+            if (dt == AXIOM_DTYPE_F64 && ndim == 2 && dims[0] > 0 && dims[1] > 0) {
                 uint32_t r0 = dims[0] / 3;
                 uint32_t r1 = r0 + 1;
                 if (r1 <= dims[0]) {
                     double *sl = (double *)malloc((size_t)(r1 - r0) * dims[1] * sizeof(double));
                     if (sl) {
-                        (void)ax07_decode_rows(data, size, r0, r1, sl);
+                        (void)axiom_decode_rows(data, size, r0, r1, sl);
                         free(sl);
                     }
                 }
@@ -66,7 +66,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     return 0;
 }
 
-#ifndef AX07_LIBFUZZER
+#ifndef AXIOM_LIBFUZZER
 
 /* Deterministic xorshift64* PRNG */
 static uint64_t g_rng = 0x9E3779B97F4A7C15ULL;
@@ -91,7 +91,7 @@ static void add_seed(Seed *seeds, int *nseeds, int max_seeds,
     uint8_t *buf = NULL;
     size_t len = 0;
     int pipe = -1;
-    if (ax07_encode_nd(arr, dt, ndim, dims, mode, threads, &buf, &len, &pipe) == 0 && buf) {
+    if (axiom_encode_nd(arr, dt, ndim, dims, mode, threads, &buf, &len, &pipe) == 0 && buf) {
         seeds[*nseeds].data = buf;
         seeds[*nseeds].len = len;
         (*nseeds)++;
@@ -108,9 +108,9 @@ static int build_corpus(Seed *seeds, int max_seeds) {
         for (int i = 0; i < 32; i++)
             for (int j = 0; j < 24; j++)
                 a[i * 24 + j] = rint(1000.0 * sin(0.1 * i + 0.15 * j)) / 1000.0;
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F64, 2, dims, AX07_MODE_ULTRA, 1);
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F64, 2, dims, AX07_MODE_FAST, 1);
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F64, 2, dims, AX07_MODE_BALANCED, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F64, 2, dims, AXIOM_MODE_ULTRA, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F64, 2, dims, AXIOM_MODE_FAST, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F64, 2, dims, AXIOM_MODE_BALANCED, 1);
     }
 
     /* 2. Heterogeneous table (PIPE_LATTICE_COL + cross-col lifting) */
@@ -123,7 +123,7 @@ static int build_corpus(Seed *seeds, int max_seeds) {
             a[i * 4 + 2] = 2.0 * a[i * 4 + 1] + 0.01 * (i % 3);
             a[i * 4 + 3] = (double)(float)cos(0.2 * i);
         }
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F64, 2, dims, AX07_MODE_BALANCED, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F64, 2, dims, AXIOM_MODE_BALANCED, 1);
     }
 
     /* 3. Row-varying precision (PIPE_LATTICE_ROW) */
@@ -135,7 +135,7 @@ static int build_corpus(Seed *seeds, int max_seeds) {
             for (int j = 0; j < 16; j++)
                 a[i * 16 + j] = rint(sin(0.1 * i + 0.3 * j) * s) / s;
         }
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F64, 2, dims, AX07_MODE_MAX, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F64, 2, dims, AXIOM_MODE_MAX, 1);
     }
 
     /* 4. Smooth native float64 PDE (PIPE_FLOAT_PRED) */
@@ -150,7 +150,7 @@ static int build_corpus(Seed *seeds, int max_seeds) {
                 a[i * 24 + j] = 0.6 * a[(i - 1) * 24 + j] + 0.2 * a[(i - 1) * 24 + jl] + 0.2 * a[(i - 1) * 24 + jr];
             }
         }
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F64, 2, dims, AX07_MODE_BALANCED, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F64, 2, dims, AXIOM_MODE_BALANCED, 1);
     }
 
     /* 5. Decimal + ULP jitter (PIPE_DUAL_ULP) */
@@ -164,7 +164,7 @@ static int build_corpus(Seed *seeds, int max_seeds) {
             u += (uint64_t)((i % 5) - 2);
             memcpy(&a[i], &u, 8);
         }
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F64, 2, dims, AX07_MODE_BALANCED, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F64, 2, dims, AXIOM_MODE_BALANCED, 1);
     }
 
     /* 6. Float32-upcast in float64 (PIPE_FLOAT32) */
@@ -172,7 +172,7 @@ static int build_corpus(Seed *seeds, int max_seeds) {
         uint32_t dims[2] = {32, 16};
         double a[32 * 16];
         for (int i = 0; i < 32 * 16; i++) a[i] = (double)(float)sin(0.05 * i);
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F64, 2, dims, AX07_MODE_BALANCED, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F64, 2, dims, AXIOM_MODE_BALANCED, 1);
     }
 
     /* 7. White noise (PIPE_RAW) */
@@ -180,7 +180,7 @@ static int build_corpus(Seed *seeds, int max_seeds) {
         uint32_t dims[2] = {16, 16};
         double a[16 * 16];
         for (int i = 0; i < 256; i++) a[i] = (double)(int64_t)xrand() * 1e-18;
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F64, 2, dims, AX07_MODE_FAST, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F64, 2, dims, AXIOM_MODE_FAST, 1);
     }
 
     /* 8. 3-D int16 with quasi-divisor M=10 + truncation noise (PIPE_ND + 3D + QDIV) */
@@ -193,8 +193,8 @@ static int build_corpus(Seed *seeds, int max_seeds) {
                     int v = 2500 + (int)(100.0 * sin(0.2 * t + 0.1 * h + 0.15 * w));
                     a[(t * 12 + h) * 16 + w] = (int16_t)(v * 10 - ((t + h + w) % 4 == 0 ? 1 : 0));
                 }
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_I16, 3, dims, AX07_MODE_ULTRA, 1);
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_I16, 3, dims, AX07_MODE_BALANCED, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_I16, 3, dims, AXIOM_MODE_ULTRA, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_I16, 3, dims, AXIOM_MODE_BALANCED, 1);
     }
 
     /* 9. 2-D float32 with mixed NaN/Inf payloads (PIPE_ND + F32 + NONFIN) */
@@ -206,7 +206,7 @@ static int build_corpus(Seed *seeds, int max_seeds) {
         memcpy(&a[0], &n1, 4);
         memcpy(&a[17], &n2, 4);
         memcpy(&a[33], &p_inf, 4);
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F32, 2, dims, AX07_MODE_BALANCED, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F32, 2, dims, AXIOM_MODE_BALANCED, 1);
     }
 
     /* 10. 2-D float64 with custom NaN/Inf (PIPE_ND + F64 + NONFIN) */
@@ -217,7 +217,7 @@ static int build_corpus(Seed *seeds, int max_seeds) {
         uint64_t n1 = 0x7FF8000000000001ULL, n2 = 0xFFF0000000000000ULL;
         memcpy(&a[3], &n1, 8);
         memcpy(&a[29], &n2, 8);
-        add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F64, 2, dims, AX07_MODE_BALANCED, 1);
+        add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F64, 2, dims, AXIOM_MODE_BALANCED, 1);
     }
 
     /* 11. Chunked MT 2-D float64 (PIPE_CHUNKED) */
@@ -226,7 +226,7 @@ static int build_corpus(Seed *seeds, int max_seeds) {
         double *a = (double *)malloc(512 * 130 * sizeof(double));
         if (a) {
             for (size_t i = 0; i < 512 * 130; i++) a[i] = rint(sin(0.001 * (double)i) * 100.0) / 100.0;
-            add_seed(seeds, &n, max_seeds, a, AX07_DTYPE_F64, 2, dims, AX07_MODE_FAST, 4);
+            add_seed(seeds, &n, max_seeds, a, AXIOM_DTYPE_F64, 2, dims, AXIOM_MODE_FAST, 4);
             free(a);
         }
     }
@@ -238,7 +238,7 @@ int main(int argc, char **argv) {
     long iters = (argc >= 2) ? atol(argv[1]) : 50000L;
     Seed seeds[32];
     int nseeds = build_corpus(seeds, 32);
-    printf("AX07 ASAN/UBSAN Fuzzer: built %d diverse seeds, running %ld adversarial iterations...\n",
+    printf("Axiom ASAN/UBSAN Fuzzer: built %d diverse seeds, running %ld adversarial iterations...\n",
            nseeds, iters);
 
     /* Phase 1: verify all seeds themselves decode cleanly */
@@ -308,7 +308,7 @@ int main(int argc, char **argv) {
             }
             LLVMFuzzerTestOneInput(work, L);
         } else {
-            /* Valid AX07 header + completely random payload (targets every pipe parser!) */
+            /* Valid Axiom header + completely random payload (targets every pipe parser!) */
             size_t L = 24 + (xrand() % 512);
             for (size_t i = 0; i < L; i++) work[i] = (uint8_t)(xrand() & 0xFF);
             work[0] = 'A'; work[1] = 'X'; work[2] = '0'; work[3] = '7';
@@ -331,7 +331,7 @@ int main(int argc, char **argv) {
     }
     free(work);
 
-    for (int s = 0; s < nseeds; s++) ax07_free(seeds[s].data);
+    for (int s = 0; s < nseeds; s++) axiom_free(seeds[s].data);
     printf("FUZZ PASSED: %ld systematic + %ld randomized = %ld adversarial tests with ZERO ASAN/UBSAN errors!\n",
            sys_cnt, iters, sys_cnt + iters);
     return 0;

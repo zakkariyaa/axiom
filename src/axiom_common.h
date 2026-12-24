@@ -1,12 +1,12 @@
 /*
- * ax07_common.h -- Deterministic IEEE-754 binary64 primitives, buffer,
- * XXH64 checksum, and reusable Zstd context management for AX07.
+ * axiom_common.h -- Deterministic IEEE-754 binary64 primitives, buffer,
+ * XXH64 checksum, and reusable Zstd context management for Axiom.
  *
  * Strictly disables FP contraction so every float64 operation is bit-identical
  * between encoder and decoder on every IEEE-754 platform.
  */
-#ifndef AX07_COMMON_H
-#define AX07_COMMON_H
+#ifndef AXIOM_COMMON_H
+#define AXIOM_COMMON_H
 
 #pragma STDC FP_CONTRACT OFF
 
@@ -17,15 +17,15 @@
 #include <math.h>
 #include <zstd.h>
 
-#define AX07_MAGIC_0 'A'
-#define AX07_MAGIC_1 'X'
-#define AX07_MAGIC_2 '0'
-#define AX07_MAGIC_3 '7'
-#define AX07_VERSION 1
+#define AXIOM_MAGIC_0 'A'
+#define AXIOM_MAGIC_1 'X'
+#define AXIOM_MAGIC_2 'M'
+#define AXIOM_MAGIC_3 '1'
+#define AXIOM_VERSION 1
 
-#define AX07_MAX_ELEMS ((uint64_t)1 << 28)
-#define AX07_HEADER_SIZE 16
-#define AX07_TRAILER_SIZE 8
+#define AXIOM_MAX_ELEMS ((uint64_t)1 << 28)
+#define AXIOM_HEADER_SIZE 16
+#define AXIOM_TRAILER_SIZE 8
 
 /* Pipeline IDs */
 #define PIPE_RAW            0
@@ -39,22 +39,22 @@
 #define PIPE_ND             8
 
 /* N-D / multi-dtype constants */
-#define AX07_MAX_NDIM 8
-#define AX07_DTYPE_F64 0
-#define AX07_DTYPE_F32 1
-#define AX07_DTYPE_I64 2
-#define AX07_DTYPE_U64 3
-#define AX07_DTYPE_I32 4
-#define AX07_DTYPE_U32 5
-#define AX07_DTYPE_I16 6
-#define AX07_DTYPE_U16 7
-#define AX07_DTYPE_I8  8
-#define AX07_DTYPE_U8  9
-#define AX07_DTYPE_MAX 9
+#define AXIOM_MAX_NDIM 8
+#define AXIOM_DTYPE_F64 0
+#define AXIOM_DTYPE_F32 1
+#define AXIOM_DTYPE_I64 2
+#define AXIOM_DTYPE_U64 3
+#define AXIOM_DTYPE_I32 4
+#define AXIOM_DTYPE_U32 5
+#define AXIOM_DTYPE_I16 6
+#define AXIOM_DTYPE_U16 7
+#define AXIOM_DTYPE_I8  8
+#define AXIOM_DTYPE_U8  9
+#define AXIOM_DTYPE_MAX 9
 
-static inline size_t ax07_dtype_size(uint8_t dt) {
+static inline size_t axiom_dtype_size(uint8_t dt) {
     static const uint8_t sz[10] = { 8, 4, 8, 8, 4, 4, 2, 2, 1, 1 };
-    return (dt <= AX07_DTYPE_MAX) ? (size_t)sz[dt] : 0;
+    return (dt <= AXIOM_DTYPE_MAX) ? (size_t)sz[dt] : 0;
 }
 
 static inline uint32_t f32_to_u32(float x) {
@@ -86,10 +86,10 @@ static inline int is_nonfin_u32(uint32_t u) {
 }
 
 /* Speed/quality modes */
-#define AX07_MODE_FAST     0
-#define AX07_MODE_BALANCED 1
-#define AX07_MODE_MAX      2
-#define AX07_MODE_ULTRA    3
+#define AXIOM_MODE_FAST     0
+#define AXIOM_MODE_BALANCED 1
+#define AXIOM_MODE_MAX      2
+#define AXIOM_MODE_ULTRA    3
 
 /* Residual entropy modes */
 #define RMODE_ZERO      0
@@ -324,7 +324,7 @@ static inline uint64_t xxh64_merge(uint64_t acc, uint64_t val) {
     return acc;
 }
 
-static uint64_t ax07_xxh64(const uint8_t *data, size_t len, uint64_t seed) {
+static uint64_t axiom_xxh64(const uint8_t *data, size_t len, uint64_t seed) {
     static const uint64_t P1 = 11400714785074694791ULL;
     static const uint64_t P2 = 14029467366897019727ULL;
     static const uint64_t P3 = 1609587929392839161ULL;
@@ -433,4 +433,4 @@ static inline int zstd_decomp_bounded(AxBuf *dst, size_t max_len,
     return 0;
 }
 
-#endif /* AX07_COMMON_H */
+#endif /* AXIOM_COMMON_H */

@@ -1,6 +1,6 @@
 """Official Multi-GB Real-World 1-to-1 Lossless Compression Benchmark.
 
-Evaluates AX07 (Balanced, Fast, Ultra) strictly against OFFICIAL UPSTREAM
+Evaluates Axiom (Balanced, Fast, Ultra) strictly against OFFICIAL UPSTREAM
 compiled libraries (zero re-implementations):
   - pcodec 1.1.0 (official Rust binary, 1T & 8T)
   - cwida/ALP (official SIGMOD '24 C++ + FastLanes FFOR/FALP, 1T & 8T)
@@ -40,7 +40,7 @@ import zfpy
 BENCH_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BENCH_DIR.parent
 sys.path.insert(0, str(REPO_ROOT))
-from axiom import codec as ax07
+from axiom import codec as axiom
 
 # Load official upstream C++ wrapper (cwida/ALP + LLNL/fpzip)
 _EXT = "dylib" if sys.platform == "darwin" else "so"
@@ -93,14 +93,14 @@ def _verify_float_or_exact(orig: np.ndarray, dec: np.ndarray, strict: bool = Tru
     return False
 
 
-def run_ax07(arr: np.ndarray, mode: str, threads: int) -> tuple[int, float, float]:
+def run_axiom(arr: np.ndarray, mode: str, threads: int) -> tuple[int, float, float]:
     t0 = time.perf_counter()
-    b = ax07.encode(arr, mode=mode, threads=threads)
+    b = axiom.encode(arr, mode=mode, threads=threads)
     te = time.perf_counter() - t0
     t0 = time.perf_counter()
-    y = ax07.decode(b, threads=threads)
+    y = axiom.decode(b, threads=threads)
     td = time.perf_counter() - t0
-    assert y.shape == arr.shape and y.dtype == arr.dtype and y.tobytes() == arr.tobytes(), f"AX07/{mode} bit mismatch!"
+    assert y.shape == arr.shape and y.dtype == arr.dtype and y.tobytes() == arr.tobytes(), f"Axiom/{mode} bit mismatch!"
     return len(b), te, td
 
 
@@ -310,9 +310,9 @@ def write_provenance():
 
 def run_suite_for_array(arr: np.ndarray, threads: int) -> dict[str, tuple[int, float, float] | None]:
     return {
-        "AX07-Balanced": run_ax07(arr, "balanced", threads),
-        "AX07-Fast":     run_ax07(arr, "fast", threads),
-        "AX07-Ultra":    run_ax07(arr, "ultra", threads),
+        "Axiom-Balanced": run_axiom(arr, "balanced", threads),
+        "Axiom-Fast":     run_axiom(arr, "fast", threads),
+        "Axiom-Ultra":    run_axiom(arr, "ultra", threads),
         "Pcodec":        run_pcodec(arr, threads),
         "ALP (cwida)":   run_alp_official(arr, threads),
         "FPZIP (LLNL)":  run_fpzip_official(arr, threads),
@@ -323,14 +323,14 @@ def run_suite_for_array(arr: np.ndarray, threads: int) -> dict[str, tuple[int, f
 
 
 def main():
-    # Warm up AX07 persistent pool
+    # Warm up Axiom persistent pool
     w = np.arange(65536, dtype=np.float64).reshape(256, 256)
-    _ = ax07.decode(ax07.encode(w, mode="ultra", threads=8), threads=8)
+    _ = axiom.decode(axiom.encode(w, mode="ultra", threads=8), threads=8)
 
     write_provenance()
 
     all_codecs = [
-        "AX07-Balanced", "AX07-Fast", "AX07-Ultra",
+        "Axiom-Balanced", "Axiom-Fast", "Axiom-Ultra",
         "Pcodec", "ALP (cwida)", "FPZIP (LLNL)", "ZFP (LLNL)",
         "Blosc-Zstd-5", "Blosc-LZ4-1",
     ]
@@ -350,9 +350,9 @@ def main():
         # 8T full-corpus evaluation
         runs8 = run_suite_for_array(arr, threads=8)
         mb = arr.nbytes / 1e6
-        b_rat = arr.nbytes / runs8["AX07-Balanced"][0]
-        u_rat = arr.nbytes / runs8["AX07-Ultra"][0]
-        u_dec = mb / runs8["AX07-Ultra"][2]
+        b_rat = arr.nbytes / runs8["Axiom-Balanced"][0]
+        u_rat = arr.nbytes / runs8["Axiom-Ultra"][0]
+        u_dec = mb / runs8["Axiom-Ultra"][2]
         p_rat = arr.nbytes / runs8["Pcodec"][0]
         f_rat = (arr.nbytes / runs8["FPZIP (LLNL)"][0]) if runs8["FPZIP (LLNL)"] else 0.0
         a_rat = (arr.nbytes / runs8["ALP (cwida)"][0]) if runs8["ALP (cwida)"] else 0.0
@@ -396,7 +396,7 @@ def main():
 
     # Generate clean Markdown report
     md = [
-        "# AX07 Official Multi-GB Real-World Benchmark Results\n",
+        "# Axiom Official Multi-GB Real-World Benchmark Results\n",
         f"- **Platform:** `{platform.platform()}` (`{platform.machine()}`), **8 threads (full corpus) & 1 thread (strict 1T subset)**",
         f"- **Corpus:** **{total_files} real, un-tiled public arrays** totaling **{total_raw_all / 1e9:.2f} GB ({total_raw_all / 1e6:.1f} MB)** raw data.",
         "- **Competitors:** 100% official upstream compiled binaries (`cwida/ALP`, `LLNL/fpzip 1.3.0`, `LLNL/zfp 1.0.1`, `pcodec 1.1.0`, `Blosc-Zstd-5`, `Blosc-LZ4-1`).\n",
@@ -420,7 +420,7 @@ def main():
                 delta = "*(subset)*"
             enc = (raw_b / 1e6) / te
             dec = (raw_b / 1e6) / td
-            bold = "**" if c.startswith("AX07") else ""
+            bold = "**" if c.startswith("Axiom") else ""
             md.append(f"| {bold}{c}{bold} | {cnt} | {raw_b/1e6:,.1f} | {comp_b/1e6:,.2f} | {bold}{rat:.2f}×{bold} | {delta} | {enc:,.0f} | {dec:,.0f} |")
             print(f"  {c:15s}: {cnt:3d} files ({raw_b/1e6:7.1f}MB -> {comp_b/1e6:7.2f}MB) {rat:5.2f}x | enc={enc:6.0f} MB/s | dec={dec:6.0f} MB/s")
         md.append("")

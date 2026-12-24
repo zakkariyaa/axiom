@@ -1,33 +1,33 @@
 /*
- * ax07_core.c -- AX07: Unified High-Speed Lossless IEEE-754 Binary64 Compressor.
+ * axiom_core.c -- Axiom: Unified High-Speed Lossless IEEE-754 Binary64 Compressor.
  *
  * Pure C11 + libzstd. Zero subprocesses, zero Python loops, strict non-FMA
  * determinism (#pragma STDC FP_CONTRACT OFF), bit-exact reconstruction across
  * all finite binary64 bit patterns (including -0.0, subnormals, +-1e308).
  *
  * Exports:
- *   int ax07_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
+ *   int axiom_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
  *                   uint8_t **out_buf, size_t *out_len, int *out_pipe);
- *   int ax07_decode(const uint8_t *blob, size_t blob_len,
+ *   int axiom_decode(const uint8_t *blob, size_t blob_len,
  *                   double **out_x, uint32_t *out_rows, uint32_t *out_cols,
  *                   int *out_pipe);
- *   void ax07_free(void *p);
+ *   void axiom_free(void *p);
  */
 #pragma STDC FP_CONTRACT OFF
 
 #include <pthread.h>
-#include "ax07_common.h"
-#include "ax07_entropy.h"
-#include "ax07_intpred.h"
+#include "axiom_common.h"
+#include "axiom_entropy.h"
+#include "axiom_intpred.h"
 
-#define AX07_IS_FAST(m) ((m) == AX07_MODE_FAST || (m) == AX07_MODE_ULTRA)
+#define AXIOM_IS_FAST(m) ((m) == AXIOM_MODE_FAST || (m) == AXIOM_MODE_ULTRA)
 
 static void thread_cleanup_zstd(void) {
     if (g_cctx) { ZSTD_freeCCtx(g_cctx); g_cctx = NULL; }
     if (g_dctx) { ZSTD_freeDCtx(g_dctx); g_dctx = NULL; }
 }
 
-#include "ax07_pool.h"
+#include "axiom_pool.h"
 
 /* =========================================================================
  * Helper: Sparse patch stream for off-grid exceptions + negative zeros
@@ -496,7 +496,7 @@ static size_t integerize_lattice(const double *x, size_t n, const LatticeCand *c
  * ========================================================================= */
 static int encode_pipe_raw(AxBuf *out, const double *x, uint32_t t, uint32_t w, int mode) {
     size_t n = (size_t)t * (size_t)w;
-    int zlevel = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 3 : 9);
+    int zlevel = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 3 : 9);
     const uint64_t *xu = (const uint64_t *)x;
 
     AxBuf best;
@@ -519,7 +519,7 @@ static int encode_pipe_raw(AxBuf *out, const double *x, uint32_t t, uint32_t w, 
     }
 
     /* Submode 2: byte-shuffled column-major (when t > 1 && w > 1) */
-    if (t > 1 && w > 1 && !AX07_IS_FAST(mode)) {
+    if (t > 1 && w > 1 && !AXIOM_IS_FAST(mode)) {
         uint64_t *xt = (uint64_t *)malloc(n * sizeof(uint64_t));
         if (xt) {
             transpose_u64(xu, xt, t, w);
@@ -573,7 +573,7 @@ static int decode_pipe_raw(double *x, uint32_t t, uint32_t w,
 static int encode_pipe_lattice_global(AxBuf *out, const double *x, uint32_t t, uint32_t w,
                                       const LatticeCand *cands, int ncands, int mode) {
     size_t n = (size_t)t * (size_t)w;
-    int zlevel = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 3 : 9);
+    int zlevel = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 3 : 9);
     const uint64_t *xu = (const uint64_t *)x;
 
     int64_t *q = (int64_t *)malloc(n * sizeof(int64_t));
@@ -588,7 +588,7 @@ static int encode_pipe_lattice_global(AxBuf *out, const double *x, uint32_t t, u
     AxBuf best;
     best.data = NULL;
     best.len = (size_t)-1;
-    int top_p = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 2 : 4);
+    int top_p = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 2 : 4);
 
     for (int ci = 0; ci < ncands; ci++) {
         const LatticeCand *c = &cands[ci];
@@ -743,7 +743,7 @@ static int decode_pipe_lattice_global(double *x, uint32_t t, uint32_t w,
  * ========================================================================= */
 static int encode_pipe_lattice_col(AxBuf *out, const double *x, uint32_t t, uint32_t w, int mode) {
     if (w < 2 || w > 512 || t < 8) return -1;
-    int zlevel = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 3 : 9);
+    int zlevel = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 3 : 9);
 
     /* Discover best lattice per column independently */
     LatticeCand *cols = (LatticeCand *)calloc(w, sizeof(LatticeCand));
@@ -1135,7 +1135,7 @@ static inline int64_t vert_scale_pred(int64_t nprev, int dp, int dcur) {
 
 static int encode_pipe_lattice_row(AxBuf *out, const double *x, uint32_t t, uint32_t w, int mode) {
     if (t < 2 || t > (1U << 20)) return -1;
-    int zlevel = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 3 : 9);
+    int zlevel = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 3 : 9);
 
     /* Quick check: test a sample of 32 rows; only proceed if rows have varying decimal scales */
     uint8_t *row_min_d = (uint8_t *)malloc(t);
@@ -2112,7 +2112,7 @@ static int encode_pipe_float_pred(AxBuf *out, const double *x, uint32_t t, uint3
     FPredSpec specs[24];
     int nspec = 0;
 
-    int max_tk = AX07_IS_FAST(mode) ? 4 : 8;
+    int max_tk = AXIOM_IS_FAST(mode) ? 4 : 8;
     for (int k = 1; k <= max_tk; k++) {
         if (t > (uint32_t)k) {
             int fpid = (k <= 6) ? (k - 1) : (k == 7 ? FPRED_TEMP_K7 : FPRED_TEMP_K8);
@@ -2254,7 +2254,7 @@ static int encode_pipe_float_pred(AxBuf *out, const double *x, uint32_t t, uint3
     free(sub_alloc);
 
     /* Compress top K candidates */
-    int top_k = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 2 : 4);
+    int top_k = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 2 : 4);
     uint64_t *res = (uint64_t *)malloc(n * sizeof(uint64_t));
     uint64_t *res_t = (uint64_t *)malloc(n * sizeof(uint64_t));
     AxBuf best;
@@ -2276,7 +2276,7 @@ static int encode_pipe_float_pred(AxBuf *out, const double *x, uint32_t t, uint3
         fpred_forward(x, res, t, w, &sp, &elide);
 
         /* Also test XOR residual if ordered-ULP isn't elided and mode != fast */
-        int n_xtry = (elide || sp.fpid >= FPRED_ORD_K1 || AX07_IS_FAST(mode)) ? 1 : 2;
+        int n_xtry = (elide || sp.fpid >= FPRED_ORD_K1 || AXIOM_IS_FAST(mode)) ? 1 : 2;
         for (int xt = 0; xt < n_xtry; xt++) {
             if (xt == 1) {
                 sp.use_xor = 1;
@@ -2327,7 +2327,7 @@ static int encode_pipe_float_pred(AxBuf *out, const double *x, uint32_t t, uint3
     }
 
     /* Cross-column float64 linear regression for multi-column tables (2 <= w <= 32, t >= 8) */
-    if (!AX07_IS_FAST(mode) && w >= 2 && w <= 32 && t >= 8) {
+    if (!AXIOM_IS_FAST(mode) && w >= 2 && w <= 32 && t >= 8) {
         uint8_t cmode[32];  /* 0=temp_k1, 1=temp_k2, 2=linear(parent, a, b) */
         uint8_t cpar[32];
         double ca[32], cb[32];
@@ -2586,7 +2586,7 @@ static int encode_pipe_dual_ulp(AxBuf *out, const double *x, uint32_t t, uint32_
 
     int try_ds[2];
     int ntry = 0;
-    int max_d_try = AX07_IS_FAST(mode) ? 1 : 2;
+    int max_d_try = AXIOM_IS_FAST(mode) ? 1 : 2;
     for (int k = 0; k < max_d_try; k++) {
         int bd = -1;
         double bs = 1e30;
@@ -2759,7 +2759,7 @@ static int decode_pipe_dual_ulp(double *x, uint32_t t, uint32_t w,
  * ========================================================================= */
 static int encode_pipe_float32(AxBuf *out, const double *x, uint32_t t, uint32_t w, int mode) {
     size_t n = (size_t)t * (size_t)w;
-    int zlevel = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 3 : 9);
+    int zlevel = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 3 : 9);
     const uint64_t *xu = (const uint64_t *)x;
 
     int64_t *ord32 = (int64_t *)malloc(n * sizeof(int64_t));
@@ -2796,7 +2796,7 @@ static int encode_pipe_float32(AxBuf *out, const double *x, uint32_t t, uint32_t
     int16_t la = 0, lb = 1024, lc = 0;
     fit_lift2d(ord32, t, w, &la, &lb, &lc);
     int pids[3];
-    int top_p = AX07_IS_FAST(mode) ? 1 : (mode == AX07_MODE_BALANCED ? 2 : 3);
+    int top_p = AXIOM_IS_FAST(mode) ? 1 : (mode == AXIOM_MODE_BALANCED ? 2 : 3);
     int npids = rank_int_predictors(ord32, t, w, la, lb, lc, pids, top_p);
 
     AxBuf pbuf;
@@ -2908,40 +2908,40 @@ static int decode_pipe_float32(double *x, uint32_t t, uint32_t w,
 }
 
 /* =========================================================================
- * PUBLIC API: ax07_encode / ax07_decode / ax07_free
+ * PUBLIC API: axiom_encode / axiom_decode / axiom_free
  * ========================================================================= */
 static int wrap_archive(AxBuf *dst, uint8_t pipe_id, uint32_t rows, uint32_t cols,
                         const uint8_t *payload, size_t plen, uint64_t data_hash) {
     dst->len = 0;
-    if (buf_reserve(dst, AX07_HEADER_SIZE + plen + AX07_TRAILER_SIZE) != 0) return -1;
-    uint8_t hdr[AX07_HEADER_SIZE];
-    hdr[0] = AX07_MAGIC_0; hdr[1] = AX07_MAGIC_1;
-    hdr[2] = AX07_MAGIC_2; hdr[3] = AX07_MAGIC_3;
-    hdr[4] = AX07_VERSION;
+    if (buf_reserve(dst, AXIOM_HEADER_SIZE + plen + AXIOM_TRAILER_SIZE) != 0) return -1;
+    uint8_t hdr[AXIOM_HEADER_SIZE];
+    hdr[0] = AXIOM_MAGIC_0; hdr[1] = AXIOM_MAGIC_1;
+    hdr[2] = AXIOM_MAGIC_2; hdr[3] = AXIOM_MAGIC_3;
+    hdr[4] = AXIOM_VERSION;
     hdr[5] = pipe_id;
     put_u32(hdr + 6, rows);
     put_u32(hdr + 10, cols);
     put_u16(hdr + 14, 0); /* reserved */
-    buf_push(dst, hdr, AX07_HEADER_SIZE);
+    buf_push(dst, hdr, AXIOM_HEADER_SIZE);
     buf_push(dst, payload, plen);
     buf_push_u64(dst, data_hash);
     return 0;
 }
 
-int ax07_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
+int axiom_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
                 uint8_t **out_buf, size_t *out_len, int *out_pipe) {
     if (!x || rows == 0 || cols == 0) return -1;
     uint64_t n64 = (uint64_t)rows * (uint64_t)cols;
-    if (n64 > AX07_MAX_ELEMS) return -1;
+    if (n64 > AXIOM_MAX_ELEMS) return -1;
     size_t n = (size_t)n64;
-    if (mode < AX07_MODE_FAST || mode > AX07_MODE_ULTRA) return -1;
+    if (mode < AXIOM_MODE_FAST || mode > AXIOM_MODE_ULTRA) return -1;
 
     /* Validate finite + compute data XXH64 checksum in ONE fast pass */
     const uint64_t *xu = (const uint64_t *)x;
     for (size_t i = 0; i < n; i++) {
         if (((xu[i] >> 52) & 0x7FFULL) == 0x7FFULL) return -2; /* NaN/Inf */
     }
-    uint64_t data_hash = ax07_xxh64((const uint8_t *)x, n * 8, 0xA707C0DEULL);
+    uint64_t data_hash = axiom_xxh64((const uint8_t *)x, n * 8, 0xA707C0DEULL);
 
     /* Fast strided sample (<= 1024 elements) for structural probing (< 0.03 ms) */
     size_t K = (n < 1024) ? n : 1024;
@@ -2961,7 +2961,7 @@ int ax07_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
 
     /* Probe global / affine lattices */
     LatticeCand glats[2];
-    int n_glat = discover_lattices(samp, K, glats, AX07_IS_FAST(mode) ? 1 : 2);
+    int n_glat = discover_lattices(samp, K, glats, AXIOM_IS_FAST(mode) ? 1 : 2);
 
     AxBuf best_pay;
     best_pay.data = NULL;
@@ -2977,16 +2977,16 @@ int ax07_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
     } while (0)
 
     /* ULTRA mode: single-shot ALP-style SIMD bit-packing (ZERO Zstd/rANS!) */
-    if (mode == AX07_MODE_ULTRA) {
+    if (mode == AXIOM_MODE_ULTRA) {
         if (n_glat > 0 && glats[0].match_frac >= 0.90) {
             TRY_PIPE(PIPE_LATTICE_GLOBAL,
-                     encode_pipe_lattice_global(&_p, x, rows, cols, glats, 1, AX07_MODE_ULTRA));
+                     encode_pipe_lattice_global(&_p, x, rows, cols, glats, 1, AXIOM_MODE_ULTRA));
         } else if (is_f32) {
-            TRY_PIPE(PIPE_FLOAT32, encode_pipe_float32(&_p, x, rows, cols, AX07_MODE_ULTRA));
+            TRY_PIPE(PIPE_FLOAT32, encode_pipe_float32(&_p, x, rows, cols, AXIOM_MODE_ULTRA));
         } else if (cols >= 2 && cols <= 32 && rows >= 8) {
-            TRY_PIPE(PIPE_LATTICE_COL, encode_pipe_lattice_col(&_p, x, rows, cols, AX07_MODE_ULTRA));
+            TRY_PIPE(PIPE_LATTICE_COL, encode_pipe_lattice_col(&_p, x, rows, cols, AXIOM_MODE_ULTRA));
         } else {
-            TRY_PIPE(PIPE_FLOAT_PRED, encode_pipe_float_pred(&_p, x, rows, cols, AX07_MODE_ULTRA));
+            TRY_PIPE(PIPE_FLOAT_PRED, encode_pipe_float_pred(&_p, x, rows, cols, AXIOM_MODE_ULTRA));
         }
         /* Uncompressed passthrough guard if random white noise expanded */
         if (!best_pay.data || best_pay.len >= n * 8) {
@@ -2999,7 +2999,7 @@ int ax07_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
             best_pipe = PIPE_RAW;
         }
         AxBuf final_blob;
-        buf_init(&final_blob, AX07_HEADER_SIZE + best_pay.len + AX07_TRAILER_SIZE);
+        buf_init(&final_blob, AXIOM_HEADER_SIZE + best_pay.len + AXIOM_TRAILER_SIZE);
         int rc = wrap_archive(&final_blob, (uint8_t)best_pipe, rows, cols,
                               best_pay.data, best_pay.len, data_hash);
         buf_free(&best_pay);
@@ -3027,7 +3027,7 @@ int ax07_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
      * compression (< 30% of raw), skip unrelated pipelines in fast & balanced! */
     int exact_lat_won = (best_pay.data && n_glat > 0 && glats[0].match_frac >= 0.999 &&
                          best_pay.len * 10 < n * 8 * 3);
-    int early_done = (mode == AX07_MODE_FAST && best_pay.data &&
+    int early_done = (mode == AXIOM_MODE_FAST && best_pay.data &&
                       ((n_glat > 0 && glats[0].match_frac >= 0.999) || need_f32) &&
                       best_pay.len * 5 < n * 8 * 2);
 
@@ -3040,7 +3040,7 @@ int ax07_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
 
         /* Only skip float_pred/raw (NEVER dual_ulp!) when heterogeneous columns crushed it */
         int col_won_fast = (best_pipe == PIPE_LATTICE_COL && best_pay.data &&
-                            mode != AX07_MODE_MAX && cols <= 32 &&
+                            mode != AXIOM_MODE_MAX && cols <= 32 &&
                             best_pay.len * 10 < n * 8 * 35 / 10);
 
         if (!exact_lat_won) {
@@ -3086,16 +3086,16 @@ int ax07_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
             /* 5. Native binary64 predictive manifold (T0 smooth PDEs / trajectories!) */
             if (!col_won_fast && (n_glat == 0 || glats[0].match_frac < 0.98) && !is_f32) {
                 TRY_PIPE(PIPE_FLOAT_PRED, encode_pipe_float_pred(&_p, x, rows, cols, mode));
-            } else if (mode == AX07_MODE_MAX) {
+            } else if (mode == AXIOM_MODE_MAX) {
                 TRY_PIPE(PIPE_FLOAT_PRED, encode_pipe_float_pred(&_p, x, rows, cols, mode));
             }
 
             /* 6. Raw / byte-shuffled fallback (prevents expansion on white noise!) */
             if ((!col_won_fast && (!best_pay.data || best_pay.len * 10 > n * 8 * 4)) ||
-                mode == AX07_MODE_MAX) {
+                mode == AXIOM_MODE_MAX) {
                 TRY_PIPE(PIPE_RAW, encode_pipe_raw(&_p, x, rows, cols, mode));
             }
-        } else if (mode == AX07_MODE_MAX) {
+        } else if (mode == AXIOM_MODE_MAX) {
             TRY_PIPE(PIPE_RAW, encode_pipe_raw(&_p, x, rows, cols, mode));
         }
     }
@@ -3105,7 +3105,7 @@ int ax07_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
     if (!best_pay.data) return -1;
 
     AxBuf final_blob;
-    buf_init(&final_blob, AX07_HEADER_SIZE + best_pay.len + AX07_TRAILER_SIZE);
+    buf_init(&final_blob, AXIOM_HEADER_SIZE + best_pay.len + AXIOM_TRAILER_SIZE);
     int rc = wrap_archive(&final_blob, (uint8_t)best_pipe, rows, cols,
                           best_pay.data, best_pay.len, data_hash);
     buf_free(&best_pay);
@@ -3120,10 +3120,10 @@ int ax07_encode(const double *x, uint32_t rows, uint32_t cols, int mode,
 /* =========================================================================
  * PIPELINE 7: Deterministic Chunked Multithreaded Engine + Random-Access Seek
  *   - 100% deterministic output (chunk boundaries depend ONLY on shape & nchunks)
- *   - Zero lock contention (each pthread encodes/decodes an independent AX07 chunk)
- *   - O(chunk) random-access row slicing via ax07_decode_rows()!
+ *   - Zero lock contention (each pthread encodes/decodes an independent Axiom chunk)
+ *   - O(chunk) random-access row slicing via axiom_decode_rows()!
  * ========================================================================= */
-int ax07_decode_into_mt(const uint8_t *blob, size_t blob_len,
+int axiom_decode_into_mt(const uint8_t *blob, size_t blob_len,
                         double *dst, size_t dst_elems, int nthreads, int *out_pipe);
 
 typedef struct {
@@ -3144,7 +3144,7 @@ static void chunk_enc_task_fn(void *ctx, uint32_t idx) {
     int pipe = 0;
     if (tk->axis == 0) {
         const double *sub = tk->src + (size_t)tk->off * (size_t)tk->total_cols;
-        tk->rc = ax07_encode(sub, tk->dim, tk->total_cols, tk->mode,
+        tk->rc = axiom_encode(sub, tk->dim, tk->total_cols, tk->mode,
                              &tk->out_buf, &tk->out_len, &pipe);
     } else {
         size_t cn = (size_t)tk->total_rows * (size_t)tk->dim;
@@ -3155,7 +3155,7 @@ static void chunk_enc_task_fn(void *ctx, uint32_t idx) {
                    tk->src + (size_t)r * tk->total_cols + tk->off,
                    (size_t)tk->dim * sizeof(double));
         }
-        tk->rc = ax07_encode(sub, tk->total_rows, tk->dim, tk->mode,
+        tk->rc = axiom_encode(sub, tk->total_rows, tk->dim, tk->mode,
                              &tk->out_buf, &tk->out_len, &pipe);
         free(sub);
     }
@@ -3178,12 +3178,12 @@ static void chunk_dec_task_fn(void *ctx, uint32_t idx) {
     if (tk->axis == 0) {
         double *sub = tk->dst + (size_t)tk->off * (size_t)tk->total_cols;
         size_t cn = (size_t)tk->dim * (size_t)tk->total_cols;
-        tk->rc = ax07_decode_into_mt(tk->chunk_blob, tk->chunk_len, sub, cn, 1, NULL);
+        tk->rc = axiom_decode_into_mt(tk->chunk_blob, tk->chunk_len, sub, cn, 1, NULL);
     } else {
         size_t cn = (size_t)tk->total_rows * (size_t)tk->dim;
         double *sub = (double *)malloc(cn * sizeof(double));
         if (!sub) { tk->rc = -1; return; }
-        tk->rc = ax07_decode_into_mt(tk->chunk_blob, tk->chunk_len, sub, cn, 1, NULL);
+        tk->rc = axiom_decode_into_mt(tk->chunk_blob, tk->chunk_len, sub, cn, 1, NULL);
         if (tk->rc == 0) {
             for (uint32_t r = 0; r < tk->total_rows; r++) {
                 memcpy(tk->dst + (size_t)r * tk->total_cols + tk->off,
@@ -3195,12 +3195,12 @@ static void chunk_dec_task_fn(void *ctx, uint32_t idx) {
     }
 }
 
-int ax07_encode_mt(const double *x, uint32_t rows, uint32_t cols, int mode, int nthreads,
+int axiom_encode_mt(const double *x, uint32_t rows, uint32_t cols, int mode, int nthreads,
                    uint8_t **out_buf, size_t *out_len, int *out_pipe) {
     if (!x || rows == 0 || cols == 0) return -1;
     uint64_t n64 = (uint64_t)rows * (uint64_t)cols;
-    if (n64 > AX07_MAX_ELEMS) return -1;
-    if (mode < AX07_MODE_FAST || mode > AX07_MODE_ULTRA) return -1;
+    if (n64 > AXIOM_MAX_ELEMS) return -1;
+    if (mode < AXIOM_MODE_FAST || mode > AXIOM_MODE_ULTRA) return -1;
 
     /* Ensure global tables initialized before any workers run */
     init_nlog2n();
@@ -3208,7 +3208,7 @@ int ax07_encode_mt(const double *x, uint32_t rows, uint32_t cols, int mode, int 
 
     /* Fall back to single-threaded path for small arrays (< 256 KB) or nthreads <= 1 */
     if (nthreads <= 1 || n64 < 32768ULL) {
-        return ax07_encode(x, rows, cols, mode, out_buf, out_len, out_pipe);
+        return axiom_encode(x, rows, cols, mode, out_buf, out_len, out_pipe);
     }
     if (nthreads > 64) nthreads = 64;
 
@@ -3235,7 +3235,7 @@ int ax07_encode_mt(const double *x, uint32_t rows, uint32_t cols, int mode, int 
         nchunks = (target_chunks < max_c) ? target_chunks : max_c;
     }
     if (nchunks < 2) {
-        return ax07_encode(x, rows, cols, mode, out_buf, out_len, out_pipe);
+        return axiom_encode(x, rows, cols, mode, out_buf, out_len, out_pipe);
     }
 
     ChunkEncTask tasks[64];
@@ -3259,7 +3259,7 @@ int ax07_encode_mt(const double *x, uint32_t rows, uint32_t cols, int mode, int 
         cur_off += d;
     }
 
-    ax07_pool_run(nchunks, nthreads, chunk_enc_task_fn, tasks);
+    axiom_pool_run(nchunks, nthreads, chunk_enc_task_fn, tasks);
 
     int err = 0;
     size_t total_chunks_bytes = 0;
@@ -3299,11 +3299,11 @@ int ax07_encode_mt(const double *x, uint32_t rows, uint32_t cols, int mode, int 
         buf_push(&hmix, pay.data + coff + clen - 8, 8);
         coff += clen;
     }
-    uint64_t outer_hash = ax07_xxh64(hmix.data, hmix.len, 0xC40C7A07ULL);
+    uint64_t outer_hash = axiom_xxh64(hmix.data, hmix.len, 0xC40C7A07ULL);
     buf_free(&hmix);
 
     AxBuf final_blob;
-    buf_init(&final_blob, AX07_HEADER_SIZE + pay.len + AX07_TRAILER_SIZE);
+    buf_init(&final_blob, AXIOM_HEADER_SIZE + pay.len + AXIOM_TRAILER_SIZE);
     int rc = wrap_archive(&final_blob, PIPE_CHUNKED, rows, cols, pay.data, pay.len, outer_hash);
     buf_free(&pay);
     if (rc != 0) { buf_free(&final_blob); return -1; }
@@ -3334,7 +3334,7 @@ static int decode_pipe_chunked(double *x, uint32_t rows, uint32_t cols,
     for (uint16_t c = 0; c < nchunks; c++) {
         uint32_t dim = get_u32(payload + 3 + (size_t)c * 4);
         uint32_t clen = get_u32(payload + 3 + (size_t)nchunks * 4 + (size_t)c * 4);
-        if (dim == 0 || clen < AX07_HEADER_SIZE + AX07_TRAILER_SIZE || coff + clen > plen) {
+        if (dim == 0 || clen < AXIOM_HEADER_SIZE + AXIOM_TRAILER_SIZE || coff + clen > plen) {
             buf_free(&hmix);
             return -1;
         }
@@ -3351,7 +3351,7 @@ static int decode_pipe_chunked(double *x, uint32_t rows, uint32_t cols,
         sum_dim += dim;
         coff += clen;
     }
-    uint64_t outer_hash = ax07_xxh64(hmix.data, hmix.len, 0xC40C7A07ULL);
+    uint64_t outer_hash = axiom_xxh64(hmix.data, hmix.len, 0xC40C7A07ULL);
     buf_free(&hmix);
 
     if (coff != plen || sum_dim != ((axis == 0) ? rows : cols) || outer_hash != stored_hash) {
@@ -3363,13 +3363,13 @@ static int decode_pipe_chunked(double *x, uint32_t rows, uint32_t cols,
             if (axis == 0) {
                 double *sub = x + (size_t)tasks[c].off * (size_t)cols;
                 size_t cn = (size_t)tasks[c].dim * (size_t)cols;
-                if (ax07_decode_into_mt(tasks[c].chunk_blob, tasks[c].chunk_len, sub, cn, 1, NULL) != 0)
+                if (axiom_decode_into_mt(tasks[c].chunk_blob, tasks[c].chunk_len, sub, cn, 1, NULL) != 0)
                     return -1;
             } else {
                 size_t cn = (size_t)rows * (size_t)tasks[c].dim;
                 double *sub = (double *)malloc(cn * sizeof(double));
                 if (!sub) return -1;
-                int rc = ax07_decode_into_mt(tasks[c].chunk_blob, tasks[c].chunk_len, sub, cn, 1, NULL);
+                int rc = axiom_decode_into_mt(tasks[c].chunk_blob, tasks[c].chunk_len, sub, cn, 1, NULL);
                 if (rc == 0) {
                     for (uint32_t r = 0; r < rows; r++) {
                         memcpy(x + (size_t)r * cols + tasks[c].off,
@@ -3384,40 +3384,40 @@ static int decode_pipe_chunked(double *x, uint32_t rows, uint32_t cols,
         return 0;
     }
 
-    ax07_pool_run((uint32_t)nchunks, nthreads, chunk_dec_task_fn, tasks);
+    axiom_pool_run((uint32_t)nchunks, nthreads, chunk_dec_task_fn, tasks);
     for (uint16_t c = 0; c < nchunks; c++) if (tasks[c].rc != 0) return -1;
     return 0;
 }
 
-int ax07_peek_header(const uint8_t *blob, size_t blob_len,
+int axiom_peek_header(const uint8_t *blob, size_t blob_len,
                      uint32_t *out_rows, uint32_t *out_cols, int *out_pipe) {
-    if (!blob || blob_len < AX07_HEADER_SIZE + AX07_TRAILER_SIZE) return -1;
-    if (blob[0] != AX07_MAGIC_0 || blob[1] != AX07_MAGIC_1 ||
-        blob[2] != AX07_MAGIC_2 || blob[3] != AX07_MAGIC_3) return -1;
-    if (blob[4] != AX07_VERSION) return -1;
+    if (!blob || blob_len < AXIOM_HEADER_SIZE + AXIOM_TRAILER_SIZE) return -1;
+    if (blob[0] != AXIOM_MAGIC_0 || blob[1] != AXIOM_MAGIC_1 ||
+        blob[2] != AXIOM_MAGIC_2 || blob[3] != AXIOM_MAGIC_3) return -1;
+    if (blob[4] != AXIOM_VERSION) return -1;
     uint8_t pipe_id = blob[5];
     uint32_t rows = get_u32(blob + 6);
     uint32_t cols = get_u32(blob + 10);
     uint16_t resv = get_u16(blob + 14);
     if (resv != 0 || rows == 0 || cols == 0) return -1;
-    if ((uint64_t)rows * (uint64_t)cols > AX07_MAX_ELEMS) return -1;
+    if ((uint64_t)rows * (uint64_t)cols > AXIOM_MAX_ELEMS) return -1;
     if (out_rows) *out_rows = rows;
     if (out_cols) *out_cols = cols;
     if (out_pipe) *out_pipe = (int)pipe_id;
     return 0;
 }
 
-int ax07_decode_into_mt(const uint8_t *blob, size_t blob_len,
+int axiom_decode_into_mt(const uint8_t *blob, size_t blob_len,
                         double *dst, size_t dst_elems, int nthreads, int *out_pipe) {
     uint32_t rows = 0, cols = 0;
     int pipe_id = -1;
-    if (ax07_peek_header(blob, blob_len, &rows, &cols, &pipe_id) != 0) return -1;
+    if (axiom_peek_header(blob, blob_len, &rows, &cols, &pipe_id) != 0) return -1;
     size_t n = (size_t)rows * (size_t)cols;
     if (!dst || dst_elems != n) return -1;
 
-    uint64_t stored_hash = get_u64(blob + blob_len - AX07_TRAILER_SIZE);
-    const uint8_t *payload = blob + AX07_HEADER_SIZE;
-    size_t plen = blob_len - AX07_HEADER_SIZE - AX07_TRAILER_SIZE;
+    uint64_t stored_hash = get_u64(blob + blob_len - AXIOM_TRAILER_SIZE);
+    const uint8_t *payload = blob + AXIOM_HEADER_SIZE;
+    size_t plen = blob_len - AXIOM_HEADER_SIZE - AXIOM_TRAILER_SIZE;
 
     if (pipe_id == PIPE_CHUNKED) {
         int rc = decode_pipe_chunked(dst, rows, cols, payload, plen, stored_hash, nthreads);
@@ -3437,7 +3437,7 @@ int ax07_decode_into_mt(const uint8_t *blob, size_t blob_len,
         default: rc = -1; break;
     }
     if (rc == 0) {
-        uint64_t got_hash = ax07_xxh64((const uint8_t *)dst, n * 8, 0xA707C0DEULL);
+        uint64_t got_hash = axiom_xxh64((const uint8_t *)dst, n * 8, 0xA707C0DEULL);
         if (got_hash != stored_hash) rc = -1;
     }
     if (rc == 0 && out_pipe) *out_pipe = pipe_id;
@@ -3445,16 +3445,16 @@ int ax07_decode_into_mt(const uint8_t *blob, size_t blob_len,
 }
 
 /* Random-access row slice decoder: decodes ONLY chunks overlapping [r0, r1) in O(slice)! */
-int ax07_decode_rows(const uint8_t *blob, size_t blob_len,
+int axiom_decode_rows(const uint8_t *blob, size_t blob_len,
                      uint32_t r0, uint32_t r1, double *dst) {
     uint32_t rows = 0, cols = 0;
     int pipe_id = -1;
-    if (ax07_peek_header(blob, blob_len, &rows, &cols, &pipe_id) != 0) return -1;
+    if (axiom_peek_header(blob, blob_len, &rows, &cols, &pipe_id) != 0) return -1;
     if (r0 >= r1 || r1 > rows || !dst) return -1;
 
     if (pipe_id == PIPE_CHUNKED) {
-        const uint8_t *payload = blob + AX07_HEADER_SIZE;
-        size_t plen = blob_len - AX07_HEADER_SIZE - AX07_TRAILER_SIZE;
+        const uint8_t *payload = blob + AXIOM_HEADER_SIZE;
+        size_t plen = blob_len - AXIOM_HEADER_SIZE - AXIOM_TRAILER_SIZE;
         if (plen < 3) return -1;
         if (payload[0] == 0) { /* row-split chunked archive! */
             uint16_t nchunks = get_u16(payload + 1);
@@ -3471,7 +3471,7 @@ int ax07_decode_rows(const uint8_t *blob, size_t blob_len,
                 uint32_t dim = get_u32(payload + 3 + (size_t)c * 4);
                 uint32_t clen = get_u32(payload + 3 + (size_t)nchunks * 4 + (size_t)c * 4);
                 if (dim == 0 || dim > rows - sum_r ||
-                    clen < AX07_HEADER_SIZE + AX07_TRAILER_SIZE || clen > plen - v_off) {
+                    clen < AXIOM_HEADER_SIZE + AXIOM_TRAILER_SIZE || clen > plen - v_off) {
                     buf_free(&hmix);
                     return -1;
                 }
@@ -3479,8 +3479,8 @@ int ax07_decode_rows(const uint8_t *blob, size_t blob_len,
                 sum_r += dim;
                 v_off += clen;
             }
-            uint64_t stored_hash = get_u64(blob + blob_len - AX07_TRAILER_SIZE);
-            uint64_t outer_hash = ax07_xxh64(hmix.data, hmix.len, 0xC40C7A07ULL);
+            uint64_t stored_hash = get_u64(blob + blob_len - AXIOM_TRAILER_SIZE);
+            uint64_t outer_hash = axiom_xxh64(hmix.data, hmix.len, 0xC40C7A07ULL);
             buf_free(&hmix);
             if (sum_r != rows || v_off != plen || outer_hash != stored_hash) return -1;
 
@@ -3494,7 +3494,7 @@ int ax07_decode_rows(const uint8_t *blob, size_t blob_len,
                     /* Only decode THIS overlapping chunk! */
                     double *tmp = (double *)malloc((size_t)dim * cols * sizeof(double));
                     if (!tmp) return -1;
-                    int rc = ax07_decode_into_mt(payload + coff, clen, tmp, (size_t)dim * cols, 1, NULL);
+                    int rc = axiom_decode_into_mt(payload + coff, clen, tmp, (size_t)dim * cols, 1, NULL);
                     if (rc != 0) { free(tmp); return -1; }
                     uint32_t lo = (r0 > cur_r) ? r0 : cur_r;
                     uint32_t hi = (r1 < c_end) ? r1 : c_end;
@@ -3514,7 +3514,7 @@ int ax07_decode_rows(const uint8_t *blob, size_t blob_len,
     size_t n = (size_t)rows * (size_t)cols;
     double *full = (double *)malloc(n * sizeof(double));
     if (!full) return -1;
-    int rc = ax07_decode_into_mt(blob, blob_len, full, n, 1, NULL);
+    int rc = axiom_decode_into_mt(blob, blob_len, full, n, 1, NULL);
     if (rc == 0) {
         memcpy(dst, full + (size_t)r0 * cols, (size_t)(r1 - r0) * cols * sizeof(double));
     }
@@ -3522,16 +3522,16 @@ int ax07_decode_rows(const uint8_t *blob, size_t blob_len,
     return rc;
 }
 
-int ax07_decode(const uint8_t *blob, size_t blob_len,
+int axiom_decode(const uint8_t *blob, size_t blob_len,
                 double **out_x, uint32_t *out_rows, uint32_t *out_cols,
                 int *out_pipe) {
     uint32_t rows = 0, cols = 0;
     int pipe_id = -1;
-    if (ax07_peek_header(blob, blob_len, &rows, &cols, &pipe_id) != 0) return -1;
+    if (axiom_peek_header(blob, blob_len, &rows, &cols, &pipe_id) != 0) return -1;
     size_t n = (size_t)rows * (size_t)cols;
     double *x = (double *)malloc(n * sizeof(double));
     if (!x) return -1;
-    int rc = ax07_decode_into_mt(blob, blob_len, x, n, 1, out_pipe);
+    int rc = axiom_decode_into_mt(blob, blob_len, x, n, 1, out_pipe);
     if (rc != 0) { free(x); return -1; }
     *out_x = x;
     *out_rows = rows;
@@ -3539,8 +3539,8 @@ int ax07_decode(const uint8_t *blob, size_t blob_len,
     return 0;
 }
 
-void ax07_free(void *p) {
+void axiom_free(void *p) {
     free(p);
 }
 
-#include "ax07_nd.h"
+#include "axiom_nd.h"

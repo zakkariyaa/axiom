@@ -1,5 +1,5 @@
 /*
- * ax07_bp128.h -- Ultra-Fast 4-Lane Striped SIMD-BP128 Bit-Packing Codec
+ * axiom_bp128.h -- Ultra-Fast 4-Lane Striped SIMD-BP128 Bit-Packing Codec
  *                 (ARM64 NEON + x86-64 AVX2/SSE2 + Portable C11 Scalar).
  *
  * Wire format is 100% ISA-independent (bit-identical across ARM64, x86-64,
@@ -15,19 +15,19 @@
  * Includes ALP/FastPFor-style sparse exception patching (up to 16 outliers per
  * 128-element block) so isolated spikes never blow up block bit-width.
  */
-#ifndef AX07_BP128_H
-#define AX07_BP128_H
+#ifndef AXIOM_BP128_H
+#define AXIOM_BP128_H
 
-#include "ax07_common.h"
+#include "axiom_common.h"
 
-#if !defined(AX07_FORCE_SCALAR) && (defined(__aarch64__) || defined(_M_ARM64))
+#if !defined(AXIOM_FORCE_SCALAR) && (defined(__aarch64__) || defined(_M_ARM64))
 #include <arm_neon.h>
 #define BP128_NEON 1
 #else
 #define BP128_NEON 0
 #endif
 
-#if !defined(AX07_FORCE_SCALAR) && !BP128_NEON && (defined(__AVX2__) || defined(__SSE2__))
+#if !defined(AXIOM_FORCE_SCALAR) && !BP128_NEON && (defined(__AVX2__) || defined(__SSE2__))
 #include <immintrin.h>
 #define BP128_SSE 1
 #else
@@ -438,4 +438,4 @@ static int decode_simd_bp_u32(uint32_t *r, size_t n, const uint8_t *src, size_t 
     return (pos == slen) ? 0 : -1;
 }
 
-#endif /* AX07_BP128_H */
+#endif /* AXIOM_BP128_H */

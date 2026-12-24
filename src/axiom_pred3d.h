@@ -1,6 +1,6 @@
 /*
- * ax07_pred3d.h -- Exact reversible 3-D spatiotemporal integer predictor bank
- *                  + Centered Quasi-Divisor (IntMult) decomposition for AX07.
+ * axiom_pred3d.h -- Exact reversible 3-D spatiotemporal integer predictor bank
+ *                  + Centered Quasi-Divisor (IntMult) decomposition for Axiom.
  *
  * Predictors for 3-D cube (D0, D1, D2) (all mod 2^64 or exact __int128):
  *   0  IP3D_LORENZO  : (1-Dt)(1-Dh)(1-Dw) q = T + N + W - TN - TW - NW + TNW
@@ -10,10 +10,10 @@
  *   4  IP3D_S2D_MED  : per-slice 2-D 64-bit MED(N, W, NW)
  *   5  IP3D_LIFT_3D  : T + floor((a*(W-TW) + b*(N-TN) + c*(NW-TNW) + d*(T-Tlag) + 512)/1024)
  */
-#ifndef AX07_PRED3D_H
-#define AX07_PRED3D_H
+#ifndef AXIOM_PRED3D_H
+#define AXIOM_PRED3D_H
 
-#include "ax07_intpred.h"
+#include "axiom_intpred.h"
 
 #define IP3D_LORENZO  0
 #define IP3D_T1_MED   1
@@ -49,7 +49,7 @@ static void fit_lift3d(const int64_t *q, size_t d0, size_t d1, size_t d2,
     size_t plane = d1 * d2;
     /* Choose best diurnal/temporal lag in {2, 4, 8} (fast: just 2 and 4) */
     uint8_t cand_lags[3] = { 2, 4, 8 };
-    int nlags = (mode == AX07_MODE_FAST) ? 2 : 3;
+    int nlags = (mode == AXIOM_MODE_FAST) ? 2 : 3;
     double best_mse = 1e300;
     Lift3DParams best_lp = *out;
 
@@ -543,7 +543,7 @@ static inline uint64_t u64_gcd(uint64_t a, uint64_t b) {
  * Returns M >= 2 if expected savings >= 0.85 bits/elem, else 0. */
 static uint64_t detect_quasidiv(const int64_t *q, size_t n, uint8_t dtype) {
     /* Only for integer dtypes (not ordered_u32 f32, not 1-byte i8/u8) */
-    if (dtype == AX07_DTYPE_F32 || dtype == AX07_DTYPE_I8 || dtype == AX07_DTYPE_U8) return 0;
+    if (dtype == AXIOM_DTYPE_F32 || dtype == AXIOM_DTYPE_I8 || dtype == AXIOM_DTYPE_U8) return 0;
     if (n < 128) return 0;
 
     size_t step = (n > 2048) ? (n / 2048) : 1;
@@ -626,7 +626,7 @@ static int encode_qdiv_rem(AxBuf *out, const uint64_t *r_zz, size_t n, int mode)
         buf_push_u8(out, 0); /* const rem */
         return buf_push_varint(out, r0);
     }
-    int zlvl = (mode == AX07_MODE_FAST) ? 1 : (mode == AX07_MODE_BALANCED ? 3 : 9);
+    int zlvl = (mode == AXIOM_MODE_FAST) ? 1 : (mode == AXIOM_MODE_BALANCED ? 3 : 9);
     if (max_r <= 1ULL) {
         /* 1-bit packed binary remainder (e.g. {0, -1} -> 1 bit/elem + Zstd!) */
         size_t bbytes = (n + 7) >> 3;
@@ -697,4 +697,4 @@ static int decode_qdiv_rem(uint64_t *r_zz, size_t n,
     return -1;
 }
 
-#endif /* AX07_PRED3D_H */
+#endif /* AXIOM_PRED3D_H */

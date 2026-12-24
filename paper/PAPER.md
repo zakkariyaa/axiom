@@ -1,7 +1,7 @@
 # Axiom: A Unified Lossless Compressor for Multi-Dimensional Numerical Arrays
 
 **Zakarie Yaris** — `info@zakariya.me` · [github.com/zakkariyaa/axiom](https://github.com/zakkariyaa/axiom)  
-*Wire Format `AX07` v1 (`.ax`)*
+*Axiom v1 (`.ax`)*
 
 ---
 
@@ -9,7 +9,7 @@
 
 Lossless numerical compression today splits along a sharp divide. Columnar codecs such as Pcodec and ALP compress 1-D tables and decimal floating-point columns quickly, but discard spatial structure whenever a 2-D or 3-D scientific grid is flattened into a vector. Scientific array compressors such as FPZIP and ZFP exploit 3-D geometry, yet FPZIP decodes below 550 MB/s on modern CPUs and neither library handles integer types or arbitrary IEEE-754 `NaN` payloads cleanly. Byte-shuffled general compressors such as Blosc+Zstd and Blosc+LZ4 run at multiple gigabytes per second on any type, but leave 23–37% of compression ratio on the table.
 
-We present **Axiom**, a single pure-C11 lossless compressor (wire format `AX07` v1, file extension `.ax`) for 1-D through 8-D arrays across all ten standard numeric types (`float64`, `float32`, and signed/unsigned 8- to 64-bit integers) with exact bit-level preservation of `-0.0`, subnormals, `±Inf`, and quiet or signaling `NaN` payloads. Axiom combines four ideas in a small, self-contained format: (1) exact lattice discovery with a centered quasi-divisor decomposition for decimal and stepped measurements; (2) a bank of reversible 2-D and 3-D predictors—including a 64-bit Median Edge Detector (MED), 3-D Lorenzo, and Q10 integer lifting—paired with native IEEE-754 predictive coding when floating-point structure dominates; (3) a parameter-free **Quarter-Octave** bijection (`RMODE_BIN_RANS`) that maps any 64-bit unsigned residual into 256 byte symbols plus verbatim offset bits, fed into a 4-way interleaved 32-bit rANS coder; and (4) a compile-time-unrolled 4-lane SIMD-BP128 fast path (`Ultra` mode) alongside deterministic chunking for lock-free parallelism and $O(\text{slice})$ random-access row decoding.
+We present **Axiom**, a single pure-C11 lossless compressor (wire format v1, file extension `.ax`) for 1-D through 8-D arrays across all ten standard numeric types (`float64`, `float32`, and signed/unsigned 8- to 64-bit integers) with exact bit-level preservation of `-0.0`, subnormals, `±Inf`, and quiet or signaling `NaN` payloads. Axiom combines four ideas in a small, self-contained format: (1) exact lattice discovery with a centered quasi-divisor decomposition for decimal and stepped measurements; (2) a bank of reversible 2-D and 3-D predictors—including a 64-bit Median Edge Detector (MED), 3-D Lorenzo, and Q10 integer lifting—paired with native IEEE-754 predictive coding when floating-point structure dominates; (3) a parameter-free **Quarter-Octave** bijection (`RMODE_BIN_RANS`) that maps any 64-bit unsigned residual into 256 byte symbols plus verbatim offset bits, fed into a 4-way interleaved 32-bit rANS coder; and (4) a compile-time-unrolled 4-lane SIMD-BP128 fast path (`Ultra` mode) alongside deterministic chunking for lock-free parallelism and $O(\text{slice})$ random-access row decoding.
 
 We evaluate Axiom against six official upstream compiled libraries (`pcodec 1.1.0`, `cwida/ALP`, `LLNL/fpzip 1.3.0`, `LLNL/zfp 1.0.1`, `Blosc-Zstd-5`, and `Blosc-LZ4-1`) on **164 real, un-tiled public arrays totaling 6.60 GB** across 3-D atmospheric HPC cubes (SDRBench Hurricane-ISABEL), 2-D climate grids (CESM-ATM), double-precision 3-D turbulence (Miranda), columnar financial Parquet tables (NYC TLC Yellow Taxi Q1 2024), ten multi-domain sensor/geophysical recordings, and twelve unseen scientific holdouts. Across all 6.60 GB (8 threads), `Axiom-Balanced` achieves the highest overall ratio (**2.31×**, 5.2% smaller than Pcodec, 15.0% smaller than FPZIP, 23.1% smaller than Blosc-Zstd-5, and 33.8% smaller than ALP) while decoding at **3.12 GB/s** (5.9× faster than FPZIP). On 3-D Hurricane-ISABEL cubes, `Axiom-Balanced` uses 15.1% fewer bytes than Pcodec and 7.9% fewer bytes than FPZIP while decoding 5.9× faster than FPZIP, and `Axiom-Fast` beats both FPZIP and ZFP on ratio, encode speed, and decode speed simultaneously. We also document clearly where narrow specialists remain faster or smaller—specifically ALP's 23–48 GB/s scan speed on pure 1-D floats and Pcodec's 9% size advantage on i.i.d. 1-D currency columns—and verify cross-ISA bit-identity and memory safety across 168,304 ASAN/UBSAN fuzzing iterations.
 
@@ -27,10 +27,10 @@ In practice, however, engineers rarely get to pick one lossless compressor for a
 
 This split creates a straightforward research question: **Can a single, self-contained lossless codec match or beat specialized scientific compressors on multi-dimensional grids, stay competitive with columnar codecs on 1-D tables, handle all standard numeric dtypes and arbitrary IEEE-754 `NaN` payloads bit-for-bit, and still decode at multi-GB/s speeds?**
 
-We built **Axiom** to answer that question. Axiom is a 246 KB C11 library (using the frozen `AX07` v1 binary container and `.ax` file extension) with ARM64 NEON and x86-64 AVX2 SIMD kernels, a persistent thread pool, and drop-in bindings for Zarr, HDF5, Apache Arrow, a CLI, and a local visual inspection app. Figure 1 gives an overview of the end-to-end architecture.
+We built **Axiom** to answer that question. Axiom is a 246 KB C11 library (using the frozen Axiom v1 binary container and `.ax` file extension) with ARM64 NEON and x86-64 AVX2 SIMD kernels, a persistent thread pool, and drop-in bindings for Zarr, HDF5, Apache Arrow, a CLI, and a local visual inspection app. Figure 1 gives an overview of the end-to-end architecture.
 
 ![Axiom architecture pipeline](figures/fig0_architecture.png)
-*Figure 1: End-to-end architecture of Axiom (wire format `AX07` v1). Every input array passes through exact non-finite separation and deterministic chunking, routes to its lowest-cost reversible transform regime, and exits through either Quarter-Octave 4-way rANS (`Balanced`/`Fast`/`Max`) or native SIMD-BP128 (`Ultra`) into a self-describing, `XXH64`-verified `.ax` frame.*
+*Figure 1: End-to-end architecture of Axiom (v1). Every input array passes through exact non-finite separation and deterministic chunking, routes to its lowest-cost reversible transform regime, and exits through either Quarter-Octave 4-way rANS (`Balanced`/`Fast`/`Max`) or native SIMD-BP128 (`Ultra`) into a self-describing, `XXH64`-verified `.ax` frame.*
 
 ### Contributions
 
@@ -158,7 +158,7 @@ Axiom exposes four user presets that trade encode budget for ratio and decode sp
 For arrays larger than 32,768 elements with `threads >= 2`, `PIPE_CHUNKED` (`pipe_id = 7`) splits the outer axis (or spatial strips for wide 3-D volumes) into a **deterministic** number of chunks $K \in [2, 64]$ derived solely from the array dimensions, not from `threads`. A persistent pthread worker pool encodes and decodes chunks lock-free. This yields two practical properties:
 
 1. **Thread-count determinism.** Encoding with 2, 4, or 8 threads produces the **exact same compressed byte stream** and ratio.
-2. **$O(\text{slice})$ random-access row decoding.** Because `PIPE_CHUNKED` stores a chunk-dimension and byte-offset seek table at the front of the payload, `ax07_decode_rows(blob, r0, r1)` decodes only the chunks intersecting `[r0, r1)` and skips the rest completely.
+2. **$O(\text{slice})$ random-access row decoding.** Because `PIPE_CHUNKED` stores a chunk-dimension and byte-offset seek table at the front of the payload, `axiom_decode_rows(blob, r0, r1)` decodes only the chunks intersecting `[r0, r1)` and skips the rest completely.
 
 ### 3.4 Cross-ISA Determinism and Hardened Decoding
 
@@ -184,7 +184,7 @@ Every encode and decode call across all 164 datasets and all 9 codecs was verifi
 
 ### 4.2 Real Multi-GB Public Corpus (164 Arrays, 6.60 GB)
 
-Rather than tiling or repeating small arrays, we assemble **164 distinct, un-tiled public arrays totaling 6,604.7 MB (6.60 GB)** across six real domains (full SHA-256 archive hashes are recorded in `ax07/real_bench/provenance_sha256.txt`):
+Rather than tiling or repeating small arrays, we assemble **164 distinct, un-tiled public arrays totaling 6,604.7 MB (6.60 GB)** across six real domains (full SHA-256 archive hashes are recorded in `axiom/real_bench/provenance_sha256.txt`):
 
 1. **SDRBench Hurricane-ISABEL (3-D `float32`, 13 primary fields, 1,300.0 MB):** Argonne National Laboratory / NCAR atmospheric simulation cubes, each $100 \times 500 \times 500$ (100 MB raw). Duplicate `.log10` derived files are excluded so each physical variable is counted once.
 2. **SDRBench CESM-ATM (2-D `float32`, all 77 fields, 1,995.8 MB):** Complete un-cherry-picked NCAR Community Earth System Model atmospheric dump, each $1800 \times 3600$ (25.92 MB raw).
@@ -315,7 +315,7 @@ No single compressor wins every corner of the design space, and our multi-GB mea
 1. **Pure 1-D scan speed vs ALP.** On 1-D decimal `float64` columns where decode speed matters more than storage size, `cwida/ALP` decodes at 23–48 GB/s (5–10× faster than `Axiom-Ultra`) because it avoids prediction dependencies and entropy coding completely, trading roughly 2.0–2.3× larger compressed output.
 2. **Multi-modal i.i.d. 1-D columns vs Pcodec.** On 1-D financial columns with sharp discrete price spikes (NYC Taxi `float64`), Pcodec's learned 256-bin histogram outperforms Axiom's parameter-free Quarter-Octave bins by 9% while decoding faster. Adding an optional lightweight learned-bin mode for 1-D columns is clean future work.
 3. **Incompressible data encode speed vs Blosc-LZ4.** Blosc-LZ4 encodes high-entropy noise at 8.3 GB/s with minimal analysis, whereas `Axiom-Balanced` spends ~4 ms/MB exploring predictors (`Axiom-Fast` and `Axiom-Ultra` close much of that gap at 0.8–1.3 GB/s).
-4. **Element limit and streaming.** Axiom's `AX07` v1 wire format caps individual frames at $2^{28}$ elements (~2.15 GB for `float64`), which comfortably covers standard scientific fields and Zarr/HDF5 chunks; larger arrays should be chunked at the container layer (Zarr/HDF5/Arrow).
+4. **Element limit and streaming.** Axiom's v1 wire format caps individual frames at $2^{28}$ elements (~2.15 GB for `float64`), which comfortably covers standard scientific fields and Zarr/HDF5 chunks; larger arrays should be chunked at the container layer (Zarr/HDF5/Arrow).
 
 ---
 
@@ -323,4 +323,4 @@ No single compressor wins every corner of the design space, and our multi-GB mea
 
 Lossless numerical compression does not have to force a choice between scientific multi-dimensional ratio, columnar versatility, multi-GB/s decode speed, and strict IEEE-754 bit-exactness. By combining exact lattice and quasi-divisor discovery, reversible 2-D/3-D predictor banks, a zero-header Quarter-Octave rANS coder, and a native 32-bit SIMD-BP128 fast path inside one deterministic C11 library, **Axiom** achieves the highest aggregate ratio across 6.60 GB of real public multi-domain arrays (**2.31×**) while decoding at **3.1–4.6 GB/s** (up to **14.3 GB/s** on structured 2-D tables) and outperforming the longstanding scientific lossless reference `LLNL/fpzip` by 15% in size and nearly 6× in decode speed.
 
-**Artifact & Reproducibility.** All source code, the frozen `AX07` v1 wire specification (`FORMAT.md`), SHA-256 dataset provenance manifest, official upstream benchmark harness, Zarr/HDF5/Arrow bindings, and figure generation scripts (`paper/generate_figures.py`) are publicly available at [https://github.com/zakkariyaa/axiom](https://github.com/zakkariyaa/axiom).
+**Artifact & Reproducibility.** All source code, the frozen Axiom v1 wire specification (`FORMAT.md`), SHA-256 dataset provenance manifest, official upstream benchmark harness, Zarr/HDF5/Arrow bindings, and figure generation scripts (`paper/generate_figures.py`) are publicly available at [https://github.com/zakkariyaa/axiom](https://github.com/zakkariyaa/axiom).

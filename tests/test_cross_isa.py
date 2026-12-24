@@ -1,9 +1,9 @@
-"""Cross-ISA Bit-Identity & Determinism Verification for Axiom (AX07 v1).
+"""Cross-ISA Bit-Identity & Determinism Verification for Axiom (Axiom v1).
 
 Verifies that:
   1. On macOS ARM64: x86-64 AVX2 target cross-compiles cleanly with -Wall -Wextra -ffp-contract=off
   2. Native SIMD build (NEON on ARM64 / AVX2 on x86-64) and Pure C11 Scalar build
-     (-DAX07_FORCE_SCALAR) produce BYTE-FOR-BYTE IDENTICAL archives across all 4 modes
+     (-DAXIOM_FORCE_SCALAR) produce BYTE-FOR-BYTE IDENTICAL archives across all 4 modes
      (ultra/fast/balanced/max), all 9 pipelines, all 10 dtypes, 1D-4D shapes, custom NaN/Inf,
      and MT chunks
   3. Cross-decoding (SIMD -> Scalar and Scalar -> SIMD) is 100% bit-exact.
@@ -28,48 +28,48 @@ sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(TESTS_DIR))
 
 import test_axiom
-from axiom import codec as ax07_simd
+from axiom import codec as axiom_simd
 
 
 def _bind(lib: ctypes.CDLL):
-    lib.ax07_encode_nd.argtypes = [
+    lib.axiom_encode_nd.argtypes = [
         ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint8,
         ctypes.POINTER(ctypes.c_uint32), ctypes.c_int, ctypes.c_int,
         ctypes.POINTER(ctypes.POINTER(ctypes.c_uint8)),
         ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(ctypes.c_int),
     ]
-    lib.ax07_encode_nd.restype = ctypes.c_int
-    lib.ax07_decode_nd_into.argtypes = [
+    lib.axiom_encode_nd.restype = ctypes.c_int
+    lib.axiom_decode_nd_into.argtypes = [
         ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p,
         ctypes.c_size_t, ctypes.c_int, ctypes.POINTER(ctypes.c_int),
     ]
-    lib.ax07_decode_nd_into.restype = ctypes.c_int
-    lib.ax07_free.argtypes = [ctypes.c_void_p]
+    lib.axiom_decode_nd_into.restype = ctypes.c_int
+    lib.axiom_free.argtypes = [ctypes.c_void_p]
     return lib
 
 
 def encode_with(lib, arr: np.ndarray, mode: str, threads: int = 1) -> bytes:
-    dt_id = ax07_simd._DTYPE_TO_ID[arr.dtype]
+    dt_id = axiom_simd._DTYPE_TO_ID[arr.dtype]
     dims = (ctypes.c_uint32 * arr.ndim)(*arr.shape)
     ptr = ctypes.POINTER(ctypes.c_uint8)()
     n = ctypes.c_size_t(0)
     pipe = ctypes.c_int(-1)
-    rc = lib.ax07_encode_nd(
-        arr.ctypes.data, dt_id, arr.ndim, dims, ax07_simd._MODE_ID[mode], threads,
+    rc = lib.axiom_encode_nd(
+        arr.ctypes.data, dt_id, arr.ndim, dims, axiom_simd._MODE_ID[mode], threads,
         ctypes.byref(ptr), ctypes.byref(n), ctypes.byref(pipe),
     )
     assert rc == 0 and ptr
     try:
         return ctypes.string_at(ptr, n.value)
     finally:
-        lib.ax07_free(ptr)
+        lib.axiom_free(ptr)
 
 
 def decode_with(lib, blob: bytes, like: np.ndarray, threads: int = 1) -> np.ndarray:
     out = np.empty_like(like)
     b = np.frombuffer(blob, dtype=np.uint8)
     pipe = ctypes.c_int(-1)
-    rc = lib.ax07_decode_nd_into(b.ctypes.data, b.size, out.ctypes.data, out.nbytes, threads, ctypes.byref(pipe))
+    rc = lib.axiom_decode_nd_into(b.ctypes.data, b.size, out.ctypes.data, out.nbytes, threads, ctypes.byref(pipe))
     assert rc == 0
     return out
 
@@ -94,27 +94,27 @@ def main():
 
         # 1. On macOS ARM64, also verify x86-64 AVX2 cross-compile cleanly!
         if is_mac and platform.machine() == "arm64":
-            x86_obj = td_p / "ax07_x86_avx2.o"
+            x86_obj = td_p / "axiom_x86_avx2.o"
             subprocess.check_call([
                 "clang", "-target", "x86_64-apple-macos13", "-O3", "-mavx2",
                 "-std=c11", "-ffp-contract=off", "-fno-strict-aliasing", "-pthread",
                 "-Wall", "-Wextra", "-Wno-unused-function",
-                *zstd_flags, "-c", str(SRC_DIR / "ax07_core.c"), "-o", str(x86_obj),
+                *zstd_flags, "-c", str(SRC_DIR / "axiom_core.c"), "-o", str(x86_obj),
             ])
             print(f"[PASS] x86-64 AVX2 cross-compile clean (0 warnings, {x86_obj.stat().st_size:,} B object)")
 
-        # 2. Build pure scalar shared library (-DAX07_FORCE_SCALAR)
-        scalar_so = td_p / f"libax07_scalar.{ext}"
+        # 2. Build pure scalar shared library (-DAXIOM_FORCE_SCALAR)
+        scalar_so = td_p / f"libaxiom_scalar.{ext}"
         subprocess.check_call([
-            cc, "-O3", "-DAX07_FORCE_SCALAR",
+            cc, "-O3", "-DAXIOM_FORCE_SCALAR",
             "-std=c11", "-ffp-contract=off", "-fno-strict-aliasing", "-pthread",
             "-Wall", "-Wextra", "-Wno-unused-function",
             *zstd_flags, *zstd_link,
-            "-shared", "-fPIC", str(SRC_DIR / "ax07_core.c"),
+            "-shared", "-fPIC", str(SRC_DIR / "axiom_core.c"),
             "-lzstd", "-lm", "-lpthread", "-o", str(scalar_so),
         ])
         lib_scalar = _bind(ctypes.CDLL(str(scalar_so)))
-        lib_native = _bind(ctypes.CDLL(str(PKG_DIR / f"libax07.{ext}")))
+        lib_native = _bind(ctypes.CDLL(str(PKG_DIR / f"libaxiom.{ext}")))
 
         # 3. Verify byte-for-byte archive identity & cross-decode across all fixtures + N-D + NaN/Inf
         fixtures = list(test_axiom.make_fixtures())
@@ -132,7 +132,7 @@ def main():
 
         n_checked = 0
         for name, arr in fixtures:
-            for mode in ax07_simd.MODES:
+            for mode in axiom_simd.MODES:
                 for th in (1, 4) if arr.nbytes >= 500000 else (1,):
                     bn = encode_with(lib_native, arr, mode, th)
                     bs = encode_with(lib_scalar, arr, mode, th)

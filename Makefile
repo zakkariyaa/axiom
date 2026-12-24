@@ -22,14 +22,14 @@ else
   ARCH_FLAGS := -march=native
 endif
 
-LIB_OUT := axiom/libax07.$(LIB_EXT)
+LIB_OUT := axiom/libaxiom.$(LIB_EXT)
 
 .PHONY: all test cross-isa fuzz clean
 
 all: $(LIB_OUT)
 
-$(LIB_OUT): src/ax07_core.c src/*.h
-	$(CC) $(CFLAGS) $(ARCH_FLAGS) $(ZSTD_INC) $(ZSTD_LIB) -shared src/ax07_core.c -lzstd -lm -lpthread -o $@
+$(LIB_OUT): src/axiom_core.c src/*.h
+	$(CC) $(CFLAGS) $(ARCH_FLAGS) $(ZSTD_INC) $(ZSTD_LIB) -shared src/axiom_core.c -lzstd -lm -lpthread -o $@
 	@echo "Built $@"
 
 test: $(LIB_OUT)
@@ -37,11 +37,11 @@ test: $(LIB_OUT)
 	"$(PYTHON)" tests/test_ecosystem.py
 	"$(PYTHON)" tests/test_cross_isa.py
 
-fuzz: tests/fuzz_decode.c src/ax07_core.c src/*.h
+fuzz: tests/fuzz_decode.c src/axiom_core.c src/*.h
 	$(CC) -O1 -g -std=c11 -ffp-contract=off -fno-strict-aliasing -pthread -fsanitize=address,undefined \
-	  -Isrc $(ZSTD_INC) $(ZSTD_LIB) tests/fuzz_decode.c src/ax07_core.c -lzstd -lm -lpthread -o tests/fuzz_decode
+	  -Isrc $(ZSTD_INC) $(ZSTD_LIB) tests/fuzz_decode.c src/axiom_core.c -lzstd -lm -lpthread -o tests/fuzz_decode
 	./tests/fuzz_decode 20000
 
 clean:
-	rm -f axiom/libax07.dylib axiom/libax07.so tests/fuzz_decode
+	rm -f axiom/libaxiom.dylib axiom/libaxiom.so tests/fuzz_decode
 	rm -rf build dist *.egg-info tests/fuzz_decode.dSYM

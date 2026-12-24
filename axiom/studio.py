@@ -1,12 +1,12 @@
-"""AX07 Studio -- High-Speed Local Web UI Server for AX07.
+"""Axiom Studio -- High-Speed Local Web UI Server for Axiom.
 
 Zero external web dependencies (pure Python stdlib ThreadingHTTPServer +
-in-process zero-copy ctypes link to libax07.dylib). Opens directly in the
+in-process zero-copy ctypes link to libaxiom.dylib). Opens directly in the
 default browser with <80 ms cold start and native multi-GB/s C11 execution.
 
 Launch:
-    python ax07/studio.py          # opens http://127.0.0.1:8707
-    python ax07/studio.py --port 8888 --no-open
+    python axiom/studio.py          # opens http://127.0.0.1:8707
+    python axiom/studio.py --port 8888 --no-open
 """
 from __future__ import annotations
 
@@ -29,13 +29,13 @@ from typing import Any
 
 import numpy as np
 
-AX07_DIR = Path(__file__).resolve().parent
-ROOT = AX07_DIR.parent
+AXIOM_DIR = Path(__file__).resolve().parent
+ROOT = AXIOM_DIR.parent
 try:
-    from . import codec as ax07
+    from . import codec as axiom
 except ImportError:
-    sys.path.insert(0, str(AX07_DIR))
-    import codec as ax07
+    sys.path.insert(0, str(AXIOM_DIR))
+    import codec as axiom
 
 try:
     import pcodec
@@ -51,7 +51,7 @@ except ImportError:
 
 _POOL = ThreadPoolExecutor(max_workers=8)
 
-# In-memory session workspace (holds last loaded array & last .ax07 archive)
+# In-memory session workspace (holds last loaded array & last .ax archive)
 _STATE_LOCK = threading.Lock()
 _STATE: dict[str, Any] = {
     "name": None,
@@ -188,7 +188,7 @@ def _parse_csv(raw: bytes) -> tuple[np.ndarray, list[str] | None, str]:
     text = raw.decode("utf-8", errors="replace").lstrip("\ufeff")
     lines = [ln for ln in text.splitlines() if ln.strip()]
     if not lines:
-        raise ax07.AX07Error("CSV file is empty")
+        raise axiom.AxiomError("CSV file is empty")
 
     # Detect delimiter cleanly
     sample_hdr = lines[0]
@@ -207,7 +207,7 @@ def _parse_csv(raw: bytes) -> tuple[np.ndarray, list[str] | None, str]:
         rows = [ln.split() for ln in lines]
 
     if not rows:
-        raise ax07.AX07Error("CSV contains no rows")
+        raise axiom.AxiomError("CSV contains no rows")
 
     # Detect optional header row: header if >=1 non-missing cell fails float parsing
     row0 = rows[0]
@@ -220,7 +220,7 @@ def _parse_csv(raw: bytes) -> tuple[np.ndarray, list[str] | None, str]:
     headers = [c.strip() for c in row0] if has_header else None
     data_rows = rows[1:] if has_header else rows
     if not data_rows:
-        raise ax07.AX07Error("CSV has header only and no data rows")
+        raise axiom.AxiomError("CSV has header only and no data rows")
 
     ncols = max(len(r) for r in data_rows)
     if headers is not None and len(headers) < ncols:
@@ -246,7 +246,7 @@ def _parse_csv(raw: bytes) -> tuple[np.ndarray, list[str] | None, str]:
             keep_cols.append(c)
 
     if not keep_cols:
-        raise ax07.AX07Error("No numeric columns found in CSV file")
+        raise axiom.AxiomError("No numeric columns found in CSV file")
 
     nrows = len(data_rows)
     out = np.full((nrows, len(keep_cols)), np.nan, dtype="<f8")
@@ -270,8 +270,8 @@ def _parse_csv(raw: bytes) -> tuple[np.ndarray, list[str] | None, str]:
 
 def _parse_upload(filename: str, raw: bytes) -> tuple[str, np.ndarray, bytes | None, list[str] | None, str | None]:
     low = filename.lower()
-    if low.endswith(".ax") or low.endswith(".ax07") or raw[:4] == b"AX07":
-        arr, _ = ax07.decode_verbose(raw, threads=min(8, os.cpu_count() or 4))
+    if low.endswith(".ax") or raw[:4] == b"AXM1":
+        arr, _ = axiom.decode_verbose(raw, threads=min(8, os.cpu_count() or 4))
         return filename, arr, raw, None, None
     if low.endswith(".npy") or raw[:6] == b"\x93NUMPY":
         arr = np.load(io.BytesIO(raw), allow_pickle=False)
@@ -282,7 +282,7 @@ def _parse_upload(filename: str, raw: bytes) -> tuple[str, np.ndarray, bytes | N
     if low.endswith(".csv") or low.endswith(".tsv") or low.endswith(".txt"):
         arr, hdrs, note = _parse_csv(raw)
         return filename, arr, None, hdrs, note
-    raise ax07.AX07Error("Unsupported file type. Upload .npy, .csv, or .ax.")
+    raise axiom.AxiomError("Unsupported file type. Upload .npy, .csv, or .ax.")
 
 
 def _run_arena_race(arr: np.ndarray, threads: int) -> list[dict[str, Any]]:
@@ -319,11 +319,11 @@ def _run_arena_race(arr: np.ndarray, threads: int) -> list[dict[str, Any]]:
             "dec_ms": round(bd * 1e3, 2),
         })
 
-    for mode, label in [("balanced", "AX07-Balanced"), ("fast", "AX07-Fast"), ("ultra", "AX07-Ultra")]:
+    for mode, label in [("balanced", "Axiom-Balanced"), ("fast", "Axiom-Fast"), ("ultra", "Axiom-Ultra")]:
         bench(
-            label, "ax07",
-            lambda m=mode: ax07.encode(arr, mode=m, threads=threads),
-            lambda b: ax07.decode(b, threads=threads),
+            label, "axiom",
+            lambda m=mode: axiom.encode(arr, mode=m, threads=threads),
+            lambda b: axiom.decode(b, threads=threads),
         )
 
     if _HAS_PCODEC and arr.dtype in (np.float64, np.float32, np.int64, np.uint64, np.int32, np.uint32, np.int16, np.uint16):
@@ -422,7 +422,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
 
         if path == "/" or path == "/index.html":
-            html = (AX07_DIR / "studio.html").read_bytes()
+            html = (AXIOM_DIR / "studio.html").read_bytes()
             self._send_bytes(html, "text/html; charset=utf-8")
             return
 
@@ -449,7 +449,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(_make_preview(arr, sidx))
             return
 
-        if path in ("/api/download/ax", "/api/download/ax07"):
+        if path in ("/api/download/ax", "/api/download/axiom"):
             with _STATE_LOCK:
                 blob = _STATE["blob"]
                 name = _STATE["name"] or "array"
@@ -565,11 +565,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                     self._send_json({"error": "Load a dataset or drop a file first"}, 400)
                     return
 
-                blob, info = ax07.encode_verbose(arr, mode=mode, threads=threads)
+                blob, info = axiom.encode_verbose(arr, mode=mode, threads=threads)
                 dec_ms = 0.0
                 verified = False
                 if verify:
-                    dec, dinfo = ax07.decode_verbose(blob, threads=threads)
+                    dec, dinfo = axiom.decode_verbose(blob, threads=threads)
                     verified = (
                         dec.shape == arr.shape
                         and dec.dtype == arr.dtype
@@ -578,7 +578,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     dec_ms = float(dinfo["decode_ms"])
                 else:
                     t0 = time.perf_counter()
-                    _ = ax07.decode(blob, threads=threads)
+                    _ = axiom.decode(blob, threads=threads)
                     dec_ms = (time.perf_counter() - t0) * 1e3
 
                 mb = arr.nbytes / 1e6
@@ -623,7 +623,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     self._send_json({"error": "Compress the array first to test random-access slicing"}, 400)
                     return
                 t0 = time.perf_counter()
-                sl = ax07.decode_rows(blob, r0, r1)
+                sl = axiom.decode_rows(blob, r0, r1)
                 ms = (time.perf_counter() - t0) * 1e3
                 exact = (sl.tobytes() == np.ascontiguousarray(arr[r0:r1]).tobytes())
                 self._send_json({
@@ -643,23 +643,23 @@ class StudioHandler(BaseHTTPRequestHandler):
 def run_server(host: str = "127.0.0.1", port: int = 8707, open_browser: bool = True) -> None:
     # Warm up native thread pool once on boot
     w = np.arange(32768, dtype=np.float64).reshape(128, 256)
-    _ = ax07.decode(ax07.encode(w, mode="ultra", threads=min(8, os.cpu_count() or 4)), threads=min(8, os.cpu_count() or 4))
+    _ = axiom.decode(axiom.encode(w, mode="ultra", threads=min(8, os.cpu_count() or 4)), threads=min(8, os.cpu_count() or 4))
 
     srv = ThreadingHTTPServer((host, port), StudioHandler)
     url = f"http://{host}:{port}"
-    print(f"AX07 Studio running at {url}  (Ctrl+C to stop)")
+    print(f"Axiom Studio running at {url}  (Ctrl+C to stop)")
     if open_browser:
         threading.Timer(0.25, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down AX07 Studio.")
+        print("\nShutting down Axiom Studio.")
     finally:
         srv.server_close()
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="AX07 Studio -- High-Speed Local Web UI")
+    p = argparse.ArgumentParser(description="Axiom Studio -- High-Speed Local Web UI")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8707)
     p.add_argument("--no-open", action="store_true")

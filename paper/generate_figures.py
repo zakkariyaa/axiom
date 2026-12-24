@@ -61,9 +61,9 @@ COLORS = {
 
 def load_csv_aggregates():
     rows = list(csv.DictReader(open(CSV_PATH)))
-    # Rename AX07-* -> Axiom-* for display
+    # Rename Axiom-* -> Axiom-* for display
     def norm(c: str) -> str:
-        return c.replace("AX07-", "Axiom-")
+        return c.replace("Axiom-", "Axiom-")
 
     # 8T per-domain and float-only (153 files)
     dom = defaultdict(lambda: defaultdict(lambda: [0, 0, 0.0, 0.0, 0]))
@@ -95,7 +95,7 @@ def load_csv_aggregates():
 
 
 def make_fig0_architecture():
-    """Clean vector architecture pipeline diagram of Axiom (AX07 v1)."""
+    """Clean vector architecture pipeline diagram of Axiom (Axiom v1)."""
     fig, ax = plt.subplots(figsize=(8.6, 3.15))
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 38)
@@ -161,7 +161,7 @@ def make_fig0_architecture():
 
     # Stage 5: Output .ax Frame
     box(86.5, 11.8, 12.5, 14.4, ".ax Frame",
-        "AX07 v1 header\nSelf-describing\nXXH64 verified\nCross-ISA exact",
+        "Axiom v1 header\nSelf-describing\nXXH64 verified\nCross-ISA exact",
         fc="#F1F5F9", ec="#0F172A", lw=1.5, tc="#0F172A", tsize=8.5)
     arrow(83.6, 26.2, 86.2, 20.5, color="#005AB5")
     arrow(83.6, 10.6, 86.2, 17.5, color="#0E7490")

@@ -1,4 +1,4 @@
-"""Comprehensive correctness, edge-case, and corruption test suite for AX07."""
+"""Comprehensive correctness, edge-case, and corruption test suite for Axiom."""
 from __future__ import annotations
 
 import sys
@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from axiom import codec as ax07
+from axiom import codec as axiom
 
 
 def assert_word_exact(x: np.ndarray, y: np.ndarray, label: str):
@@ -129,50 +129,50 @@ def run_tests():
     cases = make_fixtures()
     for name, x in cases:
         x_orig = x.copy()
-        for mode in ax07.MODES:
-            blob, info = ax07.encode_verbose(x, mode=mode)
+        for mode in axiom.MODES:
+            blob, info = axiom.encode_verbose(x, mode=mode)
             assert x.tobytes() == x_orig.tobytes(), f"{name}: input mutated!"
             # Determinism check
-            blob2 = ax07.encode(x, mode=mode)
+            blob2 = axiom.encode(x, mode=mode)
             assert blob == blob2, f"{name}/{mode}: non-deterministic!"
-            y, dinfo = ax07.decode_verbose(blob)
+            y, dinfo = axiom.decode_verbose(blob)
             assert_word_exact(x, y, f"{name}/{mode}")
             if mode == "balanced":
                 print(
                     f"[PASS] {name:20s} {str(x.shape):10s} raw={x.nbytes:7d}B "
-                    f"ax07={len(blob):7d}B ({info['ratio']:6.2f}x) "
+                    f"axiom={len(blob):7d}B ({info['ratio']:6.2f}x) "
                     f"pipe={info['pipe']:14s} enc={info['encode_ms']:.3f}ms dec={dinfo['decode_ms']:.3f}ms"
                 )
 
     # Multithreaded determinism + random-access decode_rows verification
     for name, x in cases[-2:]:
         for mode in ("fast", "balanced"):
-            b4 = ax07.encode(x, mode=mode, threads=4)
-            b8 = ax07.encode(x, mode=mode, threads=8)
+            b4 = axiom.encode(x, mode=mode, threads=4)
+            b8 = axiom.encode(x, mode=mode, threads=8)
             assert b4 == b8, f"{name}/{mode}: MT output depends on thread count!"
-            y1 = ax07.decode(b8, threads=1)
-            y4 = ax07.decode(b8, threads=4)
+            y1 = axiom.decode(b8, threads=1)
+            y4 = axiom.decode(b8, threads=4)
             assert_word_exact(x, y1, f"{name}/{mode}/mt-dec1")
             assert_word_exact(x, y4, f"{name}/{mode}/mt-dec4")
             if x.shape[0] > 500:
                 for r0, r1 in [(0, 1), (0, 257), (500, 1100), (1900, 2048), (0, 2048)]:
-                    sl = ax07.decode_rows(b8, r0, r1)
+                    sl = axiom.decode_rows(b8, r0, r1)
                     assert_word_exact(x[r0:r1], sl, f"{name}/{mode}/slice[{r0}:{r1}]")
         # Also test decode_rows on non-chunked (single-chunk) stream
-        b1 = ax07.encode(x, mode="fast", threads=1)
+        b1 = axiom.encode(x, mode="fast", threads=1)
         r_hi = min(x.shape[0], 10)
-        sl1 = ax07.decode_rows(b1, 0, r_hi)
+        sl1 = axiom.decode_rows(b1, 0, r_hi)
         assert_word_exact(x[:r_hi], sl1, f"{name}/single-slice")
     print("[PASS] Multithreaded determinism (4T==8T) & random-access decode_rows verified!")
 
     # Corruption / truncation / invalid input tests
     sample_x = cases[7][1]
-    blob = ax07.encode(sample_x, mode="balanced")
+    blob = axiom.encode(sample_x, mode="balanced")
     for cut in (0, 1, 4, 15, 23, 24, len(blob) // 2, len(blob) - 1):
         try:
-            ax07.decode(blob[:cut])
+            axiom.decode(blob[:cut])
             raise AssertionError(f"Truncation at {cut} was not rejected!")
-        except ax07.AX07Error:
+        except axiom.AxiomError:
             pass
     for mut_name, mut in [
         ("trailing_byte", blob + b"\x00"),
@@ -183,9 +183,9 @@ def run_tests():
         ("payload_flip", blob[:25] + bytes([blob[25] ^ 0x80]) + blob[26:]),
     ]:
         try:
-            ax07.decode(mut)
+            axiom.decode(mut)
             raise AssertionError(f"Mutation {mut_name} was not rejected!")
-        except ax07.AX07Error:
+        except axiom.AxiomError:
             pass
 
     for bad_name, bad in [
@@ -197,9 +197,9 @@ def run_tests():
         ("fortran", np.asfortranarray(np.zeros((4, 4)))),
     ]:
         try:
-            ax07.encode(bad)
+            axiom.encode(bad)
             raise AssertionError(f"Invalid input {bad_name} was not rejected!")
-        except ax07.AX07Error:
+        except axiom.AxiomError:
             pass
 
     # N-D, multi-dtype, and bit-exact NaN/Inf payload tests
@@ -253,24 +253,24 @@ def run_tests():
     nd_cases.append(("f32_all_nan", f32_all_nan))
 
     for name, arr in nd_cases:
-        for mode in ax07.MODES:
-            b1, info = ax07.encode_verbose(arr, mode=mode, threads=1)
-            y1 = ax07.decode(b1, threads=1)
+        for mode in axiom.MODES:
+            b1, info = axiom.encode_verbose(arr, mode=mode, threads=1)
+            y1 = axiom.decode(b1, threads=1)
             assert_word_exact(arr, y1, f"{name}/{mode}/1T")
             if mode == "fast" and arr.nbytes >= 500000:
-                b4 = ax07.encode(arr, mode=mode, threads=4)
-                b8 = ax07.encode(arr, mode=mode, threads=8)
+                b4 = axiom.encode(arr, mode=mode, threads=4)
+                b8 = axiom.encode(arr, mode=mode, threads=8)
                 assert b4 == b8, f"{name}/{mode}: N-D MT non-deterministic!"
-                y8 = ax07.decode(b8, threads=4)
+                y8 = axiom.decode(b8, threads=4)
                 assert_word_exact(arr, y8, f"{name}/{mode}/8T")
             if mode == "balanced":
                 print(
                     f"[PASS] {name:20s} {str(arr.shape):14s} {str(arr.dtype):7s} "
-                    f"raw={arr.nbytes:7d}B ax07={len(b1):7d}B ({info['ratio']:6.2f}x) "
+                    f"raw={arr.nbytes:7d}B axiom={len(b1):7d}B ({info['ratio']:6.2f}x) "
                     f"enc={info['encode_ms']:.3f}ms"
                 )
 
-    print("\nALL AX07 CORRECTNESS, N-D, MULTI-DTYPE, NaN/Inf, DETERMINISM, AND CORRUPTION TESTS PASSED!")
+    print("\nALL Axiom CORRECTNESS, N-D, MULTI-DTYPE, NaN/Inf, DETERMINISM, AND CORRUPTION TESTS PASSED!")
 
 
 if __name__ == "__main__":

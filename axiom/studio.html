@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AX07 // STUDIO — Lossless N-D Numerical Compression</title>
+<title>Axiom // STUDIO — Lossless N-D Numerical Compression</title>
 <style>
   :root {
     --bg: #07090e;
@@ -306,19 +306,19 @@
 
 <header>
   <div class="brand">
-    <div class="logo">AX7</div>
+    <div class="logo">AX</div>
     <div>
-      <div class="brand-title">AXIOM <span>// AX07 STUDIO</span></div>
+      <div class="brand-title">AXIOM <span>// Axiom STUDIO</span></div>
     </div>
   </div>
   <nav class="tabs">
     <button class="active" data-tab="studio">Compress &amp; Inspect</button>
     <button data-tab="arena">Live 1-to-1 Arena</button>
-    <button data-tab="flow">How AX07 Works</button>
+    <button data-tab="flow">How Axiom Works</button>
   </nav>
   <div class="hw-pill">
     <span class="dot-live"></span>
-    <span id="hwText">Connecting to libax07…</span>
+    <span id="hwText">Connecting to libaxiom…</span>
   </div>
 </header>
 
@@ -337,7 +337,7 @@
             <div class="dz-icon">⇪</div>
             <div class="dz-main">Drop .npy, .csv to Compress — or .ax to Decompress</div>
             <div class="dz-sub">or click to browse • 1D–8D • f64/f32/int • NaN/Inf bit-exact</div>
-            <input type="file" id="fileInput" accept=".npy,.csv,.tsv,.txt,.ax,.ax07" />
+            <input type="file" id="fileInput" accept=".npy,.csv,.tsv,.txt,.ax,.ax" />
           </div>
 
           <div style="margin-top:16px">
@@ -465,7 +465,7 @@
         <div>
           <span class="card-title">Live Head-to-Head Competitor Arena</span>
           <div id="arenaSubtitle" style="font-size:13px;color:var(--muted);margin-top:4px">
-            Load any dataset in Compress &amp; Inspect, then race AX07 live against Pcodec, Blosc-Zstd, and Blosc-LZ4 on your CPU.
+            Load any dataset in Compress &amp; Inspect, then race Axiom live against Pcodec, Blosc-Zstd, and Blosc-LZ4 on your CPU.
           </div>
         </div>
         <div style="display:flex;gap:10px;align-items:center">
@@ -497,15 +497,15 @@
     </div>
   </section>
 
-  <!-- TAB 3: HOW AX07 WORKS -->
+  <!-- TAB 3: HOW Axiom WORKS -->
   <section id="tab-flow" class="panel">
     <div class="card">
       <div class="card-hdr">
-        <span class="card-title">AX07 Architecture — From Raw Numbers to Verified Bit-Exact Archive</span>
+        <span class="card-title">Axiom Architecture — From Raw Numbers to Verified Bit-Exact Archive</span>
         <span class="badge ok">100% Lossless • Deterministic • No FMA Drift</span>
       </div>
       <p style="font-size:14px;line-height:1.65;color:#cbd5e1;max-width:920px">
-        General compressors like ZIP or Zstd only look for repeated bytes. Floating-point numbers (like <code style="font-family:var(--mono);color:var(--cyan)">24.310000000000002</code>) scatter structure across 64 binary bits, so byte compressors barely shrink them. <strong>AX07 reverses the physics and math first</strong>—turning floats back into clean integers, predicting every point from its 2-D/3-D neighbors, and packing only the tiny leftover prediction errors using SIMD &amp; 4-way rANS.
+        General compressors like ZIP or Zstd only look for repeated bytes. Floating-point numbers (like <code style="font-family:var(--mono);color:var(--cyan)">24.310000000000002</code>) scatter structure across 64 binary bits, so byte compressors barely shrink them. <strong>Axiom reverses the physics and math first</strong>—turning floats back into clean integers, predicting every point from its 2-D/3-D neighbors, and packing only the tiny leftover prediction errors using SIMD &amp; 4-way rANS.
       </p>
 
       <div class="flow-grid">
@@ -838,8 +838,8 @@ function renderArena(d) {
   const maxRatio = Math.max(...d.rows.map((r) => r.ratio), 1.5);
   $("arenaBody").innerHTML = d.rows.map((r) => {
     const w = Math.max(8, Math.round((r.ratio / maxRatio) * 90));
-    const cls = r.family === "ax07" ? "ax-row" : "";
-    const bcls = r.family === "ax07" ? "bar-inline" : "bar-inline comp";
+    const cls = r.family === "axiom" ? "ax-row" : "";
+    const bcls = r.family === "axiom" ? "bar-inline" : "bar-inline comp";
     return `<tr class="${cls}">
       <td>${r.codec}</td>
       <td>${r.comp_bytes.toLocaleString()} B</td>
@@ -883,8 +883,8 @@ function drawPareto(d) {
   });
   html += `<text x="${W - pad.r}" y="${pad.t - 8}" fill="#10b981" font-size="11" font-family="monospace" text-anchor="end">↗ Top-Right = Faster &amp; Smaller (Pareto Optimal)</text>`;
 
-  // AX07 curve connecting Balanced -> Fast -> Ultra
-  const axPts = d.rows.filter((r) => r.family === "ax07").sort((a, b) => a[axis] - b[axis]);
+  // Axiom curve connecting Balanced -> Fast -> Ultra
+  const axPts = d.rows.filter((r) => r.family === "axiom").sort((a, b) => a[axis] - b[axis]);
   if (axPts.length >= 2) {
     const ptsStr = axPts.map((r) => `${sx(r[axis]).toFixed(1)},${sy(r.ratio).toFixed(1)}`).join(" ");
     html += `<polyline points="${ptsStr}" fill="none" stroke="#00e5ff" stroke-width="2" stroke-dasharray="5,4" opacity="0.65" />`;
@@ -893,7 +893,7 @@ function drawPareto(d) {
   // Points
   d.rows.forEach((r) => {
     const cx = sx(r[axis]), cy = sy(r.ratio);
-    const isAx = r.family === "ax07";
+    const isAx = r.family === "axiom";
     const col = isAx ? "#00e5ff" : (r.codec === "Pcodec" ? "#a78bfa" : "#94a3b8");
     const rad = isAx ? 7 : 5.5;
     html += `<circle cx="${cx}" cy="${cy}" r="${rad}" fill="${col}" stroke="#07090e" stroke-width="2" />`;
@@ -927,7 +927,7 @@ dz.addEventListener("drop", (e) => {
 (async function init() {
   const r = await fetch("/api/meta");
   const m = await r.json();
-  $("hwText").textContent = `${m.simd} • ${m.cpus} Cores • AX07 v${m.version}`;
+  $("hwText").textContent = `${m.simd} • ${m.cpus} Cores • Axiom v${m.version}`;
   $("threadSlider").max = Math.min(16, m.cpus);
   $("threadSlider").value = Math.min(8, m.cpus);
   state.threads = parseInt($("threadSlider").value, 10);

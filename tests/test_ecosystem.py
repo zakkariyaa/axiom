@@ -1,7 +1,7 @@
-"""End-to-end verification of AX07 ecosystem plugins:
-  1. Zarr / Numcodecs AX07Codec (ndarray, raw bytes, pre-allocated out=, config round-trip)
+"""End-to-end verification of Axiom ecosystem plugins:
+  1. Zarr / Numcodecs AxiomCodec (ndarray, raw bytes, pre-allocated out=, config round-trip)
   2. Arrow / Columnar Table encode_table / decode_table (mixed dtypes + null masks + cross-col)
-  3. HDF5 H5Z filter C callback (compiled standalone against libax07.dylib!)
+  3. HDF5 H5Z filter C callback (compiled standalone against libaxiom.dylib!)
   4. CLI compress / decompress / info round-trip
 """
 from __future__ import annotations
@@ -20,8 +20,8 @@ SRC_DIR = REPO_ROOT / "src"
 PKG_DIR = REPO_ROOT / "axiom"
 sys.path.insert(0, str(REPO_ROOT))
 
-import axiom as ax07
-from axiom.zarr_codec import AX07Codec
+import axiom as axiom
+from axiom.zarr_codec import AxiomCodec
 from axiom.arrow_codec import encode_table, decode_table
 from axiom import cli
 
@@ -29,7 +29,7 @@ from axiom import cli
 def test_zarr_codec():
     # 1. 3-D int16 chunk (like NetCDF/Zarr climate cube)
     cube = (np.sin(np.arange(32 * 16 * 24).reshape(32, 16, 24) * 0.02) * 1000).astype(np.int16) * 10
-    codec = AX07Codec(mode="balanced", threads=2)
+    codec = AxiomCodec(mode="balanced", threads=2)
     blob = codec.encode(cube)
     out = np.empty_like(cube)
     res = codec.decode(blob, out=out)
@@ -37,19 +37,19 @@ def test_zarr_codec():
 
     # 2. Config JSON round-trip
     cfg = codec.get_config()
-    codec2 = AX07Codec.from_config(cfg)
+    codec2 = AxiomCodec.from_config(cfg)
     assert codec2.get_config() == cfg
     assert codec2.decode(blob).tobytes() == cube.tobytes()
 
     # 3. Untyped byte buffer + flat uint8 out buffer (Zarr v2 pattern)
     f32 = np.cos(np.linspace(0, 12, 64 * 32, dtype=np.float32)).reshape(64, 32)
     f32[0, 0] = np.nan
-    c_raw = AX07Codec(mode="fast", dtype="<f4", shape=(64, 32))
+    c_raw = AxiomCodec(mode="fast", dtype="<f4", shape=(64, 32))
     b_raw = c_raw.encode(f32.tobytes())
     flat_out = bytearray(f32.nbytes)
     c_raw.decode(b_raw, out=flat_out)
     assert bytes(flat_out) == f32.tobytes()
-    print(f"[PASS] Zarr/Numcodecs AX07Codec: 3D int16 {cube.nbytes}B -> {len(blob)}B, raw f32+NaN {f32.nbytes}B -> {len(b_raw)}B")
+    print(f"[PASS] Zarr/Numcodecs AxiomCodec: 3D int16 {cube.nbytes}B -> {len(blob)}B, raw f32+NaN {f32.nbytes}B -> {len(b_raw)}B")
 
 
 def test_arrow_table():
@@ -81,17 +81,17 @@ def test_hdf5_filter_c():
         is_mac = sys.platform == "darwin"
         ext = "dylib" if is_mac else "so"
         cc = os.environ.get("CC", "clang" if is_mac else "gcc")
-        so_path = Path(td) / f"libH5Zax07_test.{ext}"
+        so_path = Path(td) / f"libH5Zaxiom_test.{ext}"
         cmd = [
-            cc, "-O3", "-std=c11", "-DAX07_HDF5_STANDALONE", "-shared", "-fPIC",
+            cc, "-O3", "-std=c11", "-DAXIOM_HDF5_STANDALONE", "-shared", "-fPIC",
             f"-I{SRC_DIR}",
             str(SRC_DIR / "hdf5_filter.c"),
-            f"-L{PKG_DIR}", f"-Wl,-rpath,{PKG_DIR}", "-lax07",
+            f"-L{PKG_DIR}", f"-Wl,-rpath,{PKG_DIR}", "-laxiom",
             "-o", str(so_path),
         ]
         subprocess.check_call(cmd)
         h5lib = ctypes.CDLL(str(so_path))
-        h5lib.ax07_h5z_filter.argtypes = [
+        h5lib.axiom_h5z_filter.argtypes = [
             ctypes.c_uint,
             ctypes.c_size_t,
             ctypes.POINTER(ctypes.c_uint),
@@ -99,7 +99,7 @@ def test_hdf5_filter_c():
             ctypes.POINTER(ctypes.c_size_t),
             ctypes.POINTER(ctypes.c_void_p),
         ]
-        h5lib.ax07_h5z_filter.restype = ctypes.c_size_t
+        h5lib.axiom_h5z_filter.restype = ctypes.c_size_t
 
         libc = ctypes.CDLL(None)
         libc.malloc.argtypes = [ctypes.c_size_t]
@@ -118,11 +118,11 @@ def test_hdf5_filter_c():
 
         # cd_values = [mode=1, threads=1, dtype=F32(1), ndim=3, 4, 16, 32]
         cd = (ctypes.c_uint * 7)(1, 1, 1, 3, 4, 16, 32)
-        comp_len = h5lib.ax07_h5z_filter(0, 7, cd, len(raw), ctypes.byref(buf_size), ctypes.byref(buf_ptr))
+        comp_len = h5lib.axiom_h5z_filter(0, 7, cd, len(raw), ctypes.byref(buf_size), ctypes.byref(buf_ptr))
         assert comp_len > 0 and comp_len < len(raw), f"H5Z compress failed: {comp_len}"
 
         # Reverse (H5Z_FLAG_REVERSE = 0x0100)
-        dec_len = h5lib.ax07_h5z_filter(0x0100, 7, cd, comp_len, ctypes.byref(buf_size), ctypes.byref(buf_ptr))
+        dec_len = h5lib.axiom_h5z_filter(0x0100, 7, cd, comp_len, ctypes.byref(buf_size), ctypes.byref(buf_ptr))
         assert dec_len == len(raw), f"H5Z decompress length {dec_len} != {len(raw)}"
         got = ctypes.string_at(buf_ptr, dec_len)
         libc.free(buf_ptr)
@@ -133,7 +133,7 @@ def test_hdf5_filter_c():
 def test_cli():
     with tempfile.TemporaryDirectory() as td:
         p_in = Path(td) / "sample.npy"
-        p_ax = Path(td) / "sample.ax07"
+        p_ax = Path(td) / "sample.ax"
         p_out = Path(td) / "out.npy"
         x = (np.sin(np.arange(64 * 32).reshape(64, 32) * 0.05) * 1000).astype(np.int16)
         np.save(p_in, x)
@@ -143,7 +143,7 @@ def test_cli():
         assert cli.main(["decompress", str(p_ax), str(p_out), "-t", "2"]) == 0
         y = np.load(p_out)
         assert y.shape == x.shape and y.dtype == x.dtype and y.tobytes() == x.tobytes()
-        print("[PASS] AX07 CLI compress / info / decompress round-trip verified!")
+        print("[PASS] Axiom CLI compress / info / decompress round-trip verified!")
 
 
 if __name__ == "__main__":

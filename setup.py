@@ -1,4 +1,4 @@
-"""Build script compiling libax07 shared library and packaging axiom."""
+"""Build script compiling libaxiom shared library and packaging axiom."""
 from __future__ import annotations
 
 import os
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 def build_native_lib() -> Path:
     is_mac = sys.platform == "darwin"
     ext = "dylib" if is_mac else "so"
-    out = ROOT / "axiom" / f"libax07.{ext}"
+    out = ROOT / "axiom" / f"libaxiom.{ext}"
     cc = os.environ.get("CC", "clang" if is_mac else "cc")
 
     flags = [
@@ -43,7 +43,7 @@ def build_native_lib() -> Path:
             if is_mac:
                 flags.append(f"-Wl,-rpath,{lib}")
 
-    flags += [str(ROOT / "src" / "ax07_core.c"), "-lzstd", "-lm", "-lpthread", "-o", str(out)]
+    flags += [str(ROOT / "src" / "axiom_core.c"), "-lzstd", "-lm", "-lpthread", "-o", str(out)]
     subprocess.check_call(flags)
     return out
 
@@ -56,6 +56,6 @@ class BuildPyWithNative(_build_py):
 
 setup(
     packages=["axiom"],
-    package_data={"axiom": ["libax07.dylib", "libax07.so", "studio.html"]},
+    package_data={"axiom": ["libaxiom.dylib", "libaxiom.so", "studio.html"]},
     cmdclass={"build_py": BuildPyWithNative},
 )

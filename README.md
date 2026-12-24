@@ -2,7 +2,7 @@
 
 A unified pure-C11 lossless compressor for 1-D through 8-D numerical arrays (`float64`, `float32`, and signed/unsigned 8- to 64-bit integers) with bit-exact preservation of `-0.0`, subnormals, `±Inf`, and arbitrary IEEE-754 `NaN` payloads.
 
-- **Wire format:** Frozen `AX07` v1 specification ([FORMAT.md](FORMAT.md)), `.ax` file extension
+- **Wire format:** Frozen Axiom v1 specification ([FORMAT.md](FORMAT.md)), `.ax` file extension
 - **SIMD backends:** ARM64 NEON, x86-64 AVX2, and bit-identical portable C11 scalar fallback
 - **Ecosystem:** C11 API, Python/NumPy, Zarr/Numcodecs, HDF5 filter, Apache Arrow tables, CLI, and local Studio GUI
 - **Paper:** [paper/PAPER.md](paper/PAPER.md) · [paper/axiom_paper.tex](paper/axiom_paper.tex)
@@ -38,7 +38,7 @@ Full domain breakdowns, strict 1T-vs-1T results, and reproduction instructions a
 ### Build & Install
 
 ```bash
-make                # builds axiom/libax07.{dylib,so}
+make                # builds axiom/libaxiom.{dylib,so}
 make test           # runs unit, ecosystem, and cross-ISA bit-identity tests
 pip install .       # installs `axiom` Python package + CLI
 ```
@@ -89,12 +89,12 @@ table_blob = encode_table({"fare": fare_arr, "tip": tip_arr}, mode="balanced")
 ## Repository Layout
 
 ```
-src/          Pure-C11 core library (ax07_*.h, ax07_core.c, hdf5_filter.c)
+src/          Pure-C11 core library (axiom_*.h, axiom_core.c, hdf5_filter.c)
 axiom/        Python package, CLI, Zarr/Arrow adapters, and Studio GUI
 tests/        Unit tests, ecosystem tests, cross-ISA determinism, ASAN/UBSAN fuzzer
 benchmarks/   Official upstream benchmark harness, provenance SHA-256, and CSV results
 paper/        Manuscript (Markdown + LaTeX + BibTeX) and figure generation script
-FORMAT.md     Frozen AX07 v1 binary container specification
+FORMAT.md     Frozen Axiom v1 binary container specification
 ```
 
 ## License

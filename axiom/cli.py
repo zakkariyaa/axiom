@@ -1,4 +1,4 @@
-"""Command-line interface for AX07 lossless N-D numerical compression."""
+"""Command-line interface for Axiom lossless N-D numerical compression."""
 from __future__ import annotations
 
 import argparse
@@ -8,22 +8,22 @@ from pathlib import Path
 import numpy as np
 
 try:
-    from . import codec as ax07
+    from . import codec as axiom
 except ImportError:
-    import codec as ax07
+    import codec as axiom
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="ax07",
-        description="AX07 -- High-Speed Lossless N-D Numerical Compressor (.npy <-> .ax)",
+        prog="axiom",
+        description="Axiom -- High-Speed Lossless N-D Numerical Compressor (.npy <-> .ax)",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_c = sub.add_parser("compress", help="Compress a .npy array into a .ax archive")
     p_c.add_argument("input", type=Path, help="Input .npy file")
     p_c.add_argument("output", type=Path, help="Output .ax file")
-    p_c.add_argument("-m", "--mode", choices=ax07.MODES, default="balanced")
+    p_c.add_argument("-m", "--mode", choices=axiom.MODES, default="balanced")
     p_c.add_argument("-t", "--threads", type=int, default=1)
     p_c.add_argument("--verify", action="store_true", help="Verify bit-exact round-trip")
 
@@ -39,9 +39,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "compress":
         arr = np.ascontiguousarray(np.load(args.input))
-        blob, info = ax07.encode_verbose(arr, mode=args.mode, threads=args.threads)
+        blob, info = axiom.encode_verbose(arr, mode=args.mode, threads=args.threads)
         if args.verify:
-            dec = ax07.decode(blob, threads=args.threads)
+            dec = axiom.decode(blob, threads=args.threads)
             if dec.shape != arr.shape or dec.dtype != arr.dtype or dec.tobytes() != arr.tobytes():
                 print("ERROR: bit-exact verification failed!", file=sys.stderr)
                 return 2
@@ -57,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "decompress":
         blob = args.input.read_bytes()
-        arr, info = ax07.decode_verbose(blob, threads=args.threads)
+        arr, info = axiom.decode_verbose(blob, threads=args.threads)
         np.save(args.output, arr)
         mb = arr.nbytes / 1e6
         print(
@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "info":
         blob = args.input.read_bytes()
-        arr, info = ax07.decode_verbose(blob, threads=1)
+        arr, info = axiom.decode_verbose(blob, threads=1)
         print(
             f"File: {args.input}\n"
             f"  Shape:      {tuple(info['shape'])}\n"

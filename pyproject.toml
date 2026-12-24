@@ -23,9 +23,7 @@ bench = ["pcodec>=1.0", "blosc>=1.11", "zfpy>=1.0", "pyarrow>=14.0", "matplotlib
 
 [project.scripts]
 axiom = "axiom.cli:main"
-ax07 = "axiom.cli:main"
 axiom-studio = "axiom.studio:main"
 
 [project.entry-points."numcodecs.codecs"]
-ax07 = "axiom.zarr_codec:AX07Codec"
-axiom = "axiom.zarr_codec:AX07Codec"
+axiom = "axiom.zarr_codec:AxiomCodec"

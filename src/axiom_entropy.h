@@ -1,5 +1,5 @@
 /*
- * ax07_entropy.h -- Ultra-fast hybrid residual entropy coders for uint64 streams:
+ * axiom_entropy.h -- Ultra-fast hybrid residual entropy coders for uint64 streams:
  *
  *   1. RMODE_ZERO      : all residuals == 0 (1 byte!)
  *   2. RMODE_SGRZ      : Block-Adaptive Split-Golomb-Rice + Zstd Quotients + Outlier Escape
@@ -9,13 +9,13 @@
  *   4. RMODE_TBPS_DIFF : Truncated Byte-Plane Shuffle + first-diff mod 256 per plane
  *   5. RMODE_DICT      : Small-alphabet (<=256 unique u64) table + 1-byte index Zstd
  */
-#ifndef AX07_ENTROPY_H
-#define AX07_ENTROPY_H
+#ifndef AXIOM_ENTROPY_H
+#define AXIOM_ENTROPY_H
 
-#include "ax07_common.h"
-#include "ax07_rans.h"
-#include "ax07_simd.h"
-#include "ax07_bp128.h"
+#include "axiom_common.h"
+#include "axiom_rans.h"
+#include "axiom_simd.h"
+#include "axiom_bp128.h"
 
 #define SGRZ_BLOCK 256
 
@@ -856,7 +856,7 @@ static int decode_simd_bp_u64(uint64_t *r, size_t n, const uint8_t *src, size_t 
 
 /* Unified residual encoder: selects optimal coder based on mode & data stats */
 static int encode_u64_stream(AxBuf *out, const uint64_t *r, size_t n, int mode) {
-    if (mode == AX07_MODE_ULTRA) {
+    if (mode == AXIOM_MODE_ULTRA) {
         return encode_simd_bp_u64(out, r, n);
     }
     uint64_t or_all = 0;
@@ -866,10 +866,10 @@ static int encode_u64_stream(AxBuf *out, const uint64_t *r, size_t n, int mode) 
     }
     int max_bl = bitlen64(or_all);
     int wb = (max_bl + 7) / 8;
-    int zlevel = (mode == AX07_MODE_FAST) ? 1 : (mode == AX07_MODE_BALANCED ? 3 : 9);
+    int zlevel = (mode == AXIOM_MODE_FAST) ? 1 : (mode == AXIOM_MODE_BALANCED ? 3 : 9);
 
     if (wb == 1) {
-        if (mode == AX07_MODE_FAST) {
+        if (mode == AXIOM_MODE_FAST) {
             /* Check lag-1 repetition rate on a 2K sample:
              * memoryless (<= 35% equal neighbors) -> 4-way rANS (~2 GB/s, ZERO Zstd!);
              * correlated/run-heavy (> 35%) -> NEON TBPS + Zstd-1 (captures LZ77 runs!). */
@@ -893,7 +893,7 @@ static int encode_u64_stream(AxBuf *out, const uint64_t *r, size_t n, int mode) 
         } else {
             buf_free(&b_rans);
         }
-        if (mode == AX07_MODE_MAX && n >= 64) {
+        if (mode == AXIOM_MODE_MAX && n >= 64) {
             AxBuf b2;
             buf_init(&b2, n + 64);
             if (encode_tbps(&b2, r, n, 1, 1, zlevel) == 0 && b2.len < b1.len) {
@@ -908,7 +908,7 @@ static int encode_u64_stream(AxBuf *out, const uint64_t *r, size_t n, int mode) 
         return rc;
     }
 
-    if (mode == AX07_MODE_FAST) {
+    if (mode == AXIOM_MODE_FAST) {
         /* Autocorrelation-guided dispatch:
          * High lag-1 repetition or small array -> SGRZ(Zstd-1) captures LZ77 runs;
          * Large memoryless/smooth residual stream -> Quarter-Octave Binned rANS hits GB/s! */
@@ -942,7 +942,7 @@ static int encode_u64_stream(AxBuf *out, const uint64_t *r, size_t n, int mode) 
         }
     }
 
-    if (mode == AX07_MODE_MAX) {
+    if (mode == AXIOM_MODE_MAX) {
         AxBuf cand;
         buf_init(&cand, n * (size_t)wb + 64);
         if (encode_sgrz_ex(&cand, r, n, zlevel, 1) == 0 && cand.len < best.len) {
@@ -953,7 +953,7 @@ static int encode_u64_stream(AxBuf *out, const uint64_t *r, size_t n, int mode) 
     }
 
     /* Try TBPS (always fast when wb <= 4, or if zstd won't choke on random planes) */
-    if (wb <= 4 || mode == AX07_MODE_MAX || best.len * 10 > n * (size_t)wb * 6) {
+    if (wb <= 4 || mode == AXIOM_MODE_MAX || best.len * 10 > n * (size_t)wb * 6) {
         AxBuf cand;
         buf_init(&cand, n * (size_t)wb + 64);
         if (encode_tbps(&cand, r, n, wb, 0, zlevel) == 0 && cand.len < best.len) {
@@ -965,7 +965,7 @@ static int encode_u64_stream(AxBuf *out, const uint64_t *r, size_t n, int mode) 
     }
 
     /* Try TBPS_DIFF on compact byte-planes (wb <= 2 in balanced, <= 4 in max) */
-    if (((mode == AX07_MODE_BALANCED && wb <= 2) || (mode == AX07_MODE_MAX && wb <= 4)) && n >= 64) {
+    if (((mode == AXIOM_MODE_BALANCED && wb <= 2) || (mode == AXIOM_MODE_MAX && wb <= 4)) && n >= 64) {
         AxBuf cand;
         buf_init(&cand, n * (size_t)wb + 64);
         if (encode_tbps(&cand, r, n, wb, 1, zlevel) == 0 && cand.len < best.len) {
@@ -1012,4 +1012,4 @@ static int decode_u64_stream(uint64_t *r, size_t n, const uint8_t *src, size_t s
     return -1;
 }
 
-#endif /* AX07_ENTROPY_H */
+#endif /* AXIOM_ENTROPY_H */

@@ -1,7 +1,7 @@
 /*
- * ax07_rans.h -- Ultra-fast 4-way interleaved 32-bit rANS byte entropy coder.
+ * axiom_rans.h -- Ultra-fast 4-way interleaved 32-bit rANS byte entropy coder.
  *
- * Designed specifically for AX07's SGRZ quotient stream (and dense byte streams):
+ * Designed specifically for Axiom's SGRZ quotient stream (and dense byte streams):
  *   - 12-bit probability scale (M = 4096)
  *   - 16-bit renormalization (L = 65536, b = 65536): half the renorm ops of 8-bit
  *   - 4-way interleaved states saturating Apple M1 / x86 out-of-order ALUs
@@ -16,10 +16,10 @@
  *     2 = 4-way rANS: n_active-1(1B) | active (sym u8, freq varint) |
  *                     4 x init_state(u32 LE, 16B) | words(u16 LE stream)
  */
-#ifndef AX07_RANS_H
-#define AX07_RANS_H
+#ifndef AXIOM_RANS_H
+#define AXIOM_RANS_H
 
-#include "ax07_common.h"
+#include "axiom_common.h"
 
 #define RANS_PROB_BITS 12
 #define RANS_PROB_SCALE (1U << RANS_PROB_BITS)  /* 4096 */
@@ -285,4 +285,4 @@ static int rans_decode(uint8_t *dst, size_t n, const uint8_t *src, size_t src_le
     return 0;
 }
 
-#endif /* AX07_RANS_H */
+#endif /* AXIOM_RANS_H */

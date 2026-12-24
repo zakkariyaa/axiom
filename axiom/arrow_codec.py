@@ -1,7 +1,7 @@
-"""Columnar Table / Arrow / Parquet Buffer Adapter for AX07.
+"""Columnar Table / Arrow / Parquet Buffer Adapter for Axiom.
 
 Groups homogeneous numeric columns of equal length into contiguous 2-D matrices
-so AX07's cross-column integer lifting (`PIPE_LATTICE_COL`) and cross-column
+so Axiom's cross-column integer lifting (`PIPE_LATTICE_COL`) and cross-column
 float64 linear regression (`FPRED_XCOL_REG`) exploit inter-column correlation
 automatically—while preserving exact column names, dtypes, and optional null
 validity bitmaps.
@@ -20,11 +20,11 @@ from typing import Any
 import numpy as np
 
 try:
-    from . import codec as _ax07
+    from . import codec as _axiom
 except ImportError:
-    import codec as _ax07
+    import codec as _axiom
 
-TABLE_MAGIC = b"AX7T"
+TABLE_MAGIC = b"AXMT"
 
 
 def encode_table(
@@ -33,10 +33,10 @@ def encode_table(
     threads: int = 1,
     null_masks: dict[str, np.ndarray] | None = None,
 ) -> bytes:
-    """Losslessly compress a multi-column numeric table into a single AX07T blob.
+    """Losslessly compress a multi-column numeric table into a single AXMT blob.
 
     Columns sharing the same numeric dtype and row count are stacked into a 2-D
-    matrix so AX07 exploits both temporal (within-column) and cross-column
+    matrix so Axiom exploits both temporal (within-column) and cross-column
     structure simultaneously.
     """
     if isinstance(columns, np.ndarray) and columns.dtype.names:
@@ -56,10 +56,10 @@ def encode_table(
     elif isinstance(columns, dict):
         col_dict = {str(k): np.ascontiguousarray(v) for k, v in columns.items()}
     else:
-        raise _ax07.AX07Error("columns must be a dict[str, ndarray], structured ndarray, or Arrow Table")
+        raise _axiom.AxiomError("columns must be a dict[str, ndarray], structured ndarray, or Arrow Table")
 
     if not col_dict:
-        raise _ax07.AX07Error("table must have at least one column")
+        raise _axiom.AxiomError("table must have at least one column")
 
     col_names = list(col_dict.keys())
     null_masks = null_masks or {}
@@ -83,13 +83,13 @@ def encode_table(
             mat = col_dict[names[0]]
         else:
             mat = np.ascontiguousarray(np.column_stack([col_dict[n] for n in names]))
-        blob = _ax07.encode(mat, mode=mode, threads=threads)
+        blob = _axiom.encode(mat, mode=mode, threads=threads)
         blocks_meta.append({"kind": "group", "names": names, "dtype": dt_str, "len": len(blob)})
         block_blobs.append(blob)
 
     for name in singles:
         arr = col_dict[name]
-        blob = _ax07.encode(arr, mode=mode, threads=threads)
+        blob = _axiom.encode(arr, mode=mode, threads=threads)
         blocks_meta.append({"kind": "single", "names": [name], "dtype": str(arr.dtype), "len": len(blob)})
         block_blobs.append(blob)
 
@@ -99,7 +99,7 @@ def encode_table(
         if name not in col_dict:
             continue
         m_u8 = np.ascontiguousarray(m, dtype=np.uint8)
-        mblob = _ax07.encode(m_u8, mode=mode, threads=1)
+        mblob = _axiom.encode(m_u8, mode=mode, threads=1)
         masks_meta.append({"name": name, "len": len(mblob)})
         mask_blobs.append(mblob)
 
@@ -117,14 +117,14 @@ def encode_table(
 def decode_table(
     blob: bytes | bytearray | memoryview, threads: int = 1
 ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
-    """Decode an AX07T blob back into (columns_dict, null_masks_dict)."""
+    """Decode an AXMT blob back into (columns_dict, null_masks_dict)."""
     mv = memoryview(blob)
     if len(mv) < 8 or bytes(mv[:4]) != TABLE_MAGIC:
-        raise _ax07.AX07Error("invalid AX07T table magic")
+        raise _axiom.AxiomError("invalid AXMT table magic")
     (mlen,) = struct.unpack("<I", mv[4:8])
     pos = 8
     if pos + mlen > len(mv):
-        raise _ax07.AX07Error("truncated AX07T metadata")
+        raise _axiom.AxiomError("truncated AXMT metadata")
     meta = json.loads(bytes(mv[pos : pos + mlen]).decode("utf-8"))
     pos += mlen
 
@@ -132,8 +132,8 @@ def decode_table(
     for blk in meta["blocks"]:
         blen = int(blk["len"])
         if pos + blen > len(mv):
-            raise _ax07.AX07Error("truncated AX07T data block")
-        arr = _ax07.decode(mv[pos : pos + blen], threads=threads)
+            raise _axiom.AxiomError("truncated AXMT data block")
+        arr = _axiom.decode(mv[pos : pos + blen], threads=threads)
         pos += blen
         names = blk["names"]
         if blk["kind"] == "group" and len(names) > 1:
@@ -146,12 +146,12 @@ def decode_table(
     for mk in meta.get("masks", []):
         mlen_b = int(mk["len"])
         if pos + mlen_b > len(mv):
-            raise _ax07.AX07Error("truncated AX07T null mask")
-        masks[mk["name"]] = _ax07.decode(mv[pos : pos + mlen_b], threads=1)
+            raise _axiom.AxiomError("truncated AXMT null mask")
+        masks[mk["name"]] = _axiom.decode(mv[pos : pos + mlen_b], threads=1)
         pos += mlen_b
 
     if pos != len(mv):
-        raise _ax07.AX07Error("trailing bytes in AX07T archive")
+        raise _axiom.AxiomError("trailing bytes in AXMT archive")
 
     ordered_cols = {name: raw_cols[name] for name in meta["order"]}
     return ordered_cols, masks

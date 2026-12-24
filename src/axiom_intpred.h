@@ -1,5 +1,5 @@
 /*
- * ax07_intpred.h -- Exact reversible 2-D integer predictor bank (all mod 2^64
+ * axiom_intpred.h -- Exact reversible 2-D integer predictor bank (all mod 2^64
  * or exact __int128 fixed-point lifting; zero float arithmetic, 100% bit-exact).
  *
  * Predictors (pid 0..14):
@@ -23,11 +23,11 @@
  *   Temporal predictors (1..4) serialize column-major (col0[0..t-1], col1[0..t-1], ...)
  *   when `col_major=1` so each time series stays contiguous for Zstd/SGRZ!
  */
-#ifndef AX07_INTPRED_H
-#define AX07_INTPRED_H
+#ifndef AXIOM_INTPRED_H
+#define AXIOM_INTPRED_H
 
-#include "ax07_common.h"
-#include "ax07_simd.h"
+#include "axiom_common.h"
+#include "axiom_simd.h"
 
 #define IPRED_ID       0
 #define IPRED_T1       1
@@ -472,4 +472,4 @@ static int rank_int_predictors(const int64_t *q, size_t t, size_t w,
     return chosen;
 }
 
-#endif /* AX07_INTPRED_H */
+#endif /* AXIOM_INTPRED_H */
