@@ -1,6 +1,7 @@
 # Axiom: A Unified Lossless Compressor for Multi-Dimensional Numerical Arrays
 
-**Draft Manuscript — Axiom (Wire Format `AX07` v1, `.ax`)**
+**Zakarie Yaris** — `info@zakariya.me` · [github.com/zakkariyaa/axiom](https://github.com/zakkariyaa/axiom)  
+*Wire Format `AX07` v1 (`.ax`)*
 
 ---
 
@@ -322,4 +323,4 @@ No single compressor wins every corner of the design space, and our multi-GB mea
 
 Lossless numerical compression does not have to force a choice between scientific multi-dimensional ratio, columnar versatility, multi-GB/s decode speed, and strict IEEE-754 bit-exactness. By combining exact lattice and quasi-divisor discovery, reversible 2-D/3-D predictor banks, a zero-header Quarter-Octave rANS coder, and a native 32-bit SIMD-BP128 fast path inside one deterministic C11 library, **Axiom** achieves the highest aggregate ratio across 6.60 GB of real public multi-domain arrays (**2.31×**) while decoding at **3.1–4.6 GB/s** (up to **14.3 GB/s** on structured 2-D tables) and outperforming the longstanding scientific lossless reference `LLNL/fpzip` by 15% in size and nearly 6× in decode speed.
 
-**Artifact & Reproducibility.** All source code, the frozen `AX07` v1 wire specification (`FORMAT.md`), SHA-256 dataset provenance manifest, official upstream benchmark harness, Zarr/HDF5/Arrow bindings, and figure generation scripts (`paper/generate_figures.py`) are packaged for public release.
+**Artifact & Reproducibility.** All source code, the frozen `AX07` v1 wire specification (`FORMAT.md`), SHA-256 dataset provenance manifest, official upstream benchmark harness, Zarr/HDF5/Arrow bindings, and figure generation scripts (`paper/generate_figures.py`) are publicly available at [https://github.com/zakkariyaa/axiom](https://github.com/zakkariyaa/axiom).

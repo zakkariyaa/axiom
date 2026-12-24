@@ -10,10 +10,9 @@
 
 \title{\textbf{Axiom: A Unified Lossless Compressor for\\Multi-Dimensional Numerical Arrays}}
 
-% NOTE FOR SUBMISSION:
-% - For arXiv / camera-ready / single-blind venues (e.g., IEEE DCC): put your real name & affiliation below.
-% - For double-blind peer review (VLDB, SIGMOD, SC): swap to \author{Anonymous Author(s)}.
-\author{Anonymous Author(s)\\\small\textit{(Replace with author name and affiliation for arXiv / camera-ready)}}
+% NOTE FOR DOUBLE-BLIND REVIEW (VLDB, SIGMOD, SC):
+% Replace the \author block below with \author{Anonymous Author(s)} when submitting for double-blind review.
+\author{Zakarie Yaris\\\small\texttt{info@zakariya.me} \quad$\cdot$\quad \url{https://github.com/zakkariyaa/axiom}}
 \date{}
 
 \begin{document}
@@ -228,7 +227,7 @@ Gorilla~\cite{pelkonen2015gorilla}, Chimp128~\cite{liakos2022chimp}, and FPC~\ci
 \section{Limitations and Conclusion}
 Three clear boundaries remain: (1)~ALP decodes pure 1-D floats 5--10$\times$ faster than \texttt{Axiom-Ultra} (23--48~GB/s) at $\approx$2.3$\times$ larger size; (2)~Pcodec's learned histogram wins multi-modal 1-D currency columns by 9\%; and (3)~Blosc-LZ4 encodes incompressible noise faster (8.3~GB/s). Adding an optional lightweight learned-bin mode for 1-D columns is straightforward future work.
 
-Overall, Axiom demonstrates that one compact, deterministic C11 codec can lead the aggregate ratio across 6.60~GB of real multi-domain arrays (2.31$\times$), preserve arbitrary IEEE-754 bit patterns and integer dtypes, decode at 3.1--14.3~GB/s, and outperform the classic scientific lossless standard FPZIP by 15\% in size and nearly 6$\times$ in decode speed.
+Overall, Axiom demonstrates that one compact, deterministic C11 codec can lead the aggregate ratio across 6.60~GB of real multi-domain arrays (2.31$\times$), preserve arbitrary IEEE-754 bit patterns and integer dtypes, decode at 3.1--14.3~GB/s, and outperform the classic scientific lossless standard FPZIP by 15\% in size and nearly 6$\times$ in decode speed. Source code, the frozen \texttt{AX07}~v1 wire specification, Zarr/HDF5/Arrow bindings, and one-command benchmark reproduction scripts are available at \url{https://github.com/zakkariyaa/axiom}.
 
 \bibliographystyle{plain}
 \bibliography{references}
